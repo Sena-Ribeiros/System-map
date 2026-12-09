@@ -1,0 +1,5245 @@
+<!DOCTYPE html>
+<html lang="en" style="--accent: #bcbcbc"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>System Map</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+  .hidden { display: none !important; }
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=DM+Sans:wght@300;400;500&display=swap');
+
+  :root {
+    --bg: #0a0e14;
+    --surface: #111820;
+    --surface2: #1a2333;
+    --border: #1e2d42;
+    --accent-laser: #00c8ff;
+    --accent-optics: #7effa0;
+    --text: #e2e8f0;
+    --text-dim: #64748b;
+    --text-mid: var(--text-dim);
+    --accent: #00c8ff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── HEADER ── */
+  header {
+    padding: 14px 28px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    background: var(--surface);
+    z-index: 10;
+  }
+  .logo {
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    color: var(--accent-laser);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .logo span { color: var(--text-dim); }
+
+  /* ── MAIN LAYOUT ── */
+  .layout {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── CANVAS AREA ── */
+  .canvas-area {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+
+  svg#network {
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+  }
+  svg#network:active { cursor: grabbing; }
+
+  /* ── NODES ── */
+  .node-group { cursor: pointer; }
+  .node-group:hover .node-rect-main { filter: brightness(1.25); }
+  .node-group:hover .node-ring { opacity: 1; }
+
+  .node-ring {
+    opacity: 0;
+    transition: opacity 0.3s;
+    fill: none;
+    stroke-width: 2;
+  }
+  .node-rect-main {
+    transition: filter 0.2s;
+  }
+  .node-group.active .node-rect-main {
+    filter: brightness(1.5) drop-shadow(0 0 12px currentColor);
+  }
+  .node-group.active .node-ring { opacity: 1; }
+
+  /* ── EDGES ── */
+  .edge {
+    fill: none;
+    stroke-width: 1.5;
+    stroke-dasharray: 5 4;
+    opacity: 0.3;
+    transition: opacity 0.3s, stroke-width 0.3s;
+  }
+  .edge.highlighted { opacity: 0.75; stroke-width: 2; stroke-dasharray: none; }
+
+  /* ── DETAIL PANEL ── */
+  .panel {
+    width: 420px;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    transform: translateX(100%);
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .panel.open { transform: translateX(0); }
+
+  .panel-header {
+    padding: 22px 24px 16px;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+    flex-shrink: 0;
+  }
+  .panel-tag {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .panel-title {
+    font-family: 'Space Mono', monospace;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  .close-btn {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text-mid);
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s;
+  }
+  .close-btn:hover { background: var(--border); color: var(--text); }
+
+  .panel-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 24px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  /* ── SECTIONS inside panel ── */
+  .section { margin-bottom: 22px; }
+  .section-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+  }
+  .section-content {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+
+  /* Editable fields */
+  .field-row {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 12px;
+  }
+  .field-row:last-child { margin-bottom: 0; }
+  .field-label {
+    font-size: 10px;
+    color: var(--text-dim);
+    font-family: 'Space Mono', monospace;
+    letter-spacing: 0.06em;
+    margin-bottom: 4px;
+  }
+  .field-input, .field-textarea {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    padding: 7px 10px;
+    width: 100%;
+    resize: none;
+    transition: border-color 0.2s;
+    line-height: 1.5;
+  }
+  .field-input:focus, .field-textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .field-textarea { min-height: 72px; }
+
+
+  /* Connected systems chips */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.05em;
+    padding: 3px 9px;
+    border-radius: 20px;
+    border: 1px solid;
+    opacity: 0.8;
+    cursor: pointer;
+  }
+
+  /* Files section */
+  .file-list { display: flex; flex-direction: column; gap: 6px; }
+  .file-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 7px 10px;
+    font-size: 12px;
+    gap: 8px;
+  }
+  .file-item-name {
+    flex: 1;
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    color: var(--text-mid);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .file-item-open {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--accent);
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s;
+    flex-shrink: 0;
+  }
+  .file-item-open:hover { background: var(--surface2); }
+  .file-item-del {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 13px;
+    padding: 0 2px;
+    transition: color 0.2s;
+    flex-shrink: 0;
+  }
+  .file-item-del:hover { color: #f87171; }
+  .file-add-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .file-add-input {
+    flex: 1;
+    min-width: 0;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12px;
+    padding: 6px 10px;
+    transition: border-color 0.2s;
+  }
+  .file-add-input:focus { outline: none; border-color: var(--accent); }
+  .file-add-input::placeholder { color: var(--text-dim); font-size: 11px; }
+  .file-add-btn {
+    flex-shrink: 0;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text-mid);
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    padding: 6px 10px;
+    border-radius: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s;
+  }
+  .file-add-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .save-btn {
+    background: #a48be3;
+    border: 1px solid var(--border);
+    color: #efeafd;
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    padding: 5px 12px;
+    border-radius: 5px;
+    cursor: pointer;
+    letter-spacing: 0.06em;
+    transition: all 0.2s;
+  }
+  .save-btn:hover { border-color: #ffffff; color: #ffffff; }
+
+  .export-btn {
+    background: none;
+    border: 1px solid var(--text-dim);
+    color: var(--text-dim);
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    padding: 5px 12px;
+    border-radius: 5px;
+    cursor: pointer;
+    letter-spacing: 0.06em;
+    transition: all 0.2s;
+  }
+  .export-btn:hover { border-color: var(--accent-optics); color: var(--accent-optics); }
+
+  /* Legend */
+  .legend {
+    position: absolute;
+    bottom: 18px;
+    left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    pointer-events: none;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 10px;
+    color: var(--text-dim);
+    font-family: 'Space Mono', monospace;
+  }
+  .legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  /* Legend light path indicator */
+  .legend-line {
+    width: 18px;
+    height: 2px;
+    background: #ffffff;
+    flex-shrink: 0;
+  }
+
+  /* Light path chip row */
+  .lp-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .lp-add-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    width: 22px;
+    height: 22px;
+    border-radius: 4px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.2s;
+  }
+  .lp-add-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .chip-wrap {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .chip-del {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 10px;
+    padding: 0 2px;
+    line-height: 1;
+    transition: color 0.2s;
+  }
+  .chip-del:hover { color: #f87171; }
+  .lp-select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12px;
+    padding: 4px 8px;
+    cursor: pointer;
+    transition: border-color 0.2s;
+  }
+  .lp-select:focus { outline: none; border-color: var(--accent); }
+  /* ── NODE AUTOCOMPLETE ── */
+  .ac-wrap {
+    position: relative;
+    display: block;
+    width: 100%;
+  }
+  .ac-input {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12px;
+    width: 100%;
+    padding: 0;
+  }
+  .ac-dropdown {
+    position: fixed;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    z-index: 999;
+    max-height: 180px;
+    overflow-y: auto;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .ac-option {
+    padding: 7px 12px;
+    font-size: 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-mid);
+    font-family: 'DM Sans', sans-serif;
+    transition: background 0.15s;
+  }
+  .ac-option:hover, .ac-option.active { background: var(--surface2); color: var(--text); }
+  .ac-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+  /* Cable section - chip-based */
+  .cable-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .cable-row:last-of-type { border-bottom: none; }
+  .cable-chip {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.05em;
+    padding: 3px 9px;
+    border-radius: 20px;
+    border: 1px solid;
+    opacity: 0.9;
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: middle;
+    box-sizing: border-box;
+  }
+  .cable-meta {
+    flex: 1;
+    min-width: 0;
+  }
+  .cable-meta-inp {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text-dim);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 11px;
+    width: 100%;
+    padding: 0;
+  }
+  .cable-meta-inp::placeholder { color: var(--text-dim); opacity: 0.5; }
+  .cable-del {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 11px;
+    padding: 0 2px;
+    line-height: 1;
+    transition: color 0.2s;
+    flex-shrink: 0;
+  }
+  .cable-del:hover { color: #f87171; }
+  .cable-add-wrap {
+    margin-top: 8px;
+    position: relative;
+  }
+
+  /* Cable table */
+  .cable-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11.5px;
+    table-layout: fixed;
+  }
+  .cable-table .col-to { width: 38%; }
+  .cable-table .col-id, .cable-table .col-signal, .cable-table .col-connector { width: 18%; }
+  .cable-table .col-del { width: 22px; }
+  .cable-table th {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    text-align: left;
+    padding: 0 8px 6px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .cable-table td {
+    padding: 6px 8px 6px 0;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-mid);
+    vertical-align: middle;
+    overflow: hidden;
+  }
+  .cable-table td.col-to { max-width: 0; }
+  .cable-table tr:last-child td { border-bottom: none; }
+  .cable-chip {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.05em;
+    padding: 3px 9px;
+    border-radius: 20px;
+    border: 1px solid;
+    display: inline-block;
+    white-space: nowrap;
+  }
+  .cable-del {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 11px;
+    padding: 0 2px;
+    transition: color 0.2s;
+  }
+  .cable-del:hover { color: #f87171; }
+
+  .zoom-controls {
+    position: absolute;
+    bottom: 18px;
+    right: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .zoom-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-mid);
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+  }
+  .zoom-btn:hover { border-color: #ffffff; color: #ffffff; }
+
+  /* ── ADD NODE MODAL ── */
+  .modal-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.65);
+    z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .modal-backdrop.open { opacity: 1; pointer-events: all; }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    width: 480px;
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transform: translateY(12px);
+    transition: transform 0.2s;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.6);
+  }
+  .modal-backdrop.open .modal { transform: translateY(0); }
+  .modal-header {
+    padding: 20px 24px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .modal-title {
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text);
+  }
+  .modal-body {
+    padding: 20px 24px;
+    overflow-y: auto;
+    flex: 1;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .modal-footer {
+    padding: 14px 24px;
+    border-top: 1px solid var(--border);
+    display: flex; gap: 8px; justify-content: flex-end;
+    flex-shrink: 0;
+  }
+  .modal-btn {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    padding: 7px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .modal-btn-cancel {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+  }
+  .modal-btn-cancel:hover { border-color: var(--text-mid); color: var(--text); }
+  .modal-btn-create {
+    background: var(--accent);
+    border: 1px solid var(--accent);
+    color: #000;
+    font-weight: 700;
+  }
+  .modal-btn-create:hover { filter: brightness(1.15); }
+  .modal-btn-create:disabled { opacity: 0.35; cursor: not-allowed; filter: none; }
+
+  /* colour picker row */
+  .color-grid {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px;
+  }
+  .color-swatch {
+    width: 28px; height: 28px; border-radius: 6px;
+    border: 2px solid transparent;
+    cursor: pointer; transition: transform 0.15s, border-color 0.15s;
+    flex-shrink: 0;
+  }
+  .color-swatch:hover { transform: scale(1.15); }
+  .color-swatch.selected { border-color: #fff; transform: scale(1.15); }
+  .color-custom-row {
+    display: flex; align-items: center; gap: 8px; margin-top: 10px;
+  }
+  .color-custom-preview {
+    width: 28px; height: 28px; border-radius: 6px;
+    border: 2px solid var(--border); flex-shrink: 0;
+    cursor: pointer; overflow: hidden; padding: 0;
+    background: var(--surface2);
+  }
+  .color-custom-preview input[type=color] {
+    opacity: 0; width: 100%; height: 100%; cursor: pointer; border: none; padding: 0;
+  }
+
+  /* field-set checkbox list */
+  .field-checklist {
+    display: flex; flex-direction: column; gap: 5px; margin-top: 6px;
+    max-height: 200px; overflow-y: auto;
+    scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+  }
+  .field-check-item {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; color: var(--text-mid);
+    padding: 3px 0; cursor: pointer;
+  }
+  .field-check-item input[type=checkbox] { accent-color: var(--accent); cursor: pointer; }
+  .custom-field-row {
+    display: flex; gap: 6px; margin-top: 8px;
+  }
+  .add-node-btn {
+    background: none;
+    border: 1px solid var(--text-dim);
+    color: var(--text-dim);
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.06em;
+    padding: 4px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    width: fit-content;
+    display: block;
+    transition: all 0.2s;
+    pointer-events: all;
+    margin-top: 6px;
+  }
+  .add-node-btn:hover { border-color: #ffffff; color: #ffffff; }
+
+    .edit-node-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    padding: 7px 12px;
+    border-radius: 5px;
+    cursor: pointer;
+    letter-spacing: 0.06em;
+    transition: all 0.2s;
+    width: 50%;
+    margin-top: 4px;
+    margin-bottom: 8px;
+  }
+  .edit-node-btn:hover { border-color: #ffffff; color: #ffffff; }
+
+  /* delete node button in panel */
+  .delete-node-btn {
+    background: none;
+    border: 1px solid #7f1d1d;
+    color: #f87171;
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    padding: 7px 12px;
+    border-radius: 5px;
+    cursor: pointer;
+    letter-spacing: 0.06em;
+    transition: all 0.2s;
+    width: 50%;
+    margin-top: 4px;
+    margin-bottom: 8px;
+  }
+  .duplicate-node-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    padding: 7px 12px;
+    border-radius: 5px;
+    cursor: pointer;
+    letter-spacing: 0.06em;
+    transition: all 0.2s;
+    width: 50%;
+    margin-top: 4px;
+    margin-bottom: 8px;
+  }
+  .duplicate-node-btn:hover { border-color: #ffffff; color: #ffffff; }
+  .delete-node-btn:hover { background: #7f1d1d33; }
+
+  /* ── ISSUES BUTTON ── */
+  .issues-btn {
+    position: relative;
+    background: none;
+    border: 1px solid var(--text-dim);
+    color: var(--text-dim);
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    padding: 5px 12px;
+    border-radius: 5px;
+    cursor: pointer;
+    letter-spacing: 0.06em;
+    transition: all 0.2s;
+  }
+  .issues-btn:hover { border-color: #f87171; color: #f87171; }
+  .issues-badge {
+    position: absolute;
+    top: -4px; right: -4px;
+    width: 8px; height: 8px;
+    background: #f87171;
+    border-radius: 50%;
+    border: 1.5px solid var(--bg);
+  }
+  .issues-badge.hidden { display: none !important; }
+  .issues-overlay {
+    position: fixed; inset: 0; background: var(--bg); z-index: 200;
+    display: flex; flex-direction: column;
+  }
+  .issues-overlay.hidden { display: none; }
+  .issues-modal { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+  .issues-header {
+    display: flex; align-items: flex-end; gap: 16px;
+    padding: 16px 28px; border-bottom: 1px solid var(--border);
+    background: var(--surface); flex-shrink: 0; flex-wrap: wrap;
+  }
+  .issues-search {
+    flex: 1 1 260px; min-width: 220px; max-width: 640px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 5px;
+    color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 11px;
+    padding: 7px 12px; transition: border-color 0.2s;
+  }
+  .issues-search:focus { outline: none; border-color: var(--accent); }
+  .issues-url-input {
+    flex: 1; min-width: 0;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 5px;
+    color: var(--text-mid); font-family: 'DM Sans', sans-serif; font-size: 11px;
+    padding: 6px 10px; transition: border-color 0.2s;
+  }
+  .issues-url-input:focus { outline: none; border-color: var(--accent); color: var(--text); }
+  .issues-action-btn {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text-mid);
+    font-family: 'Space Mono', monospace; font-size: 10px; padding: 6px 12px;
+    border-radius: 5px; cursor: pointer; white-space: nowrap;
+    transition: all 0.2s; letter-spacing: 0.04em;
+  }
+  .issues-action-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .issues-status {
+    padding: 6px 28px; font-size: 11px; color: var(--text-dim);
+    font-style: italic; min-height: 24px; background: var(--surface); flex-shrink: 0;
+  }
+  .issues-body {
+    flex: 1; overflow-y: auto; padding: 24px 28px;
+    display: flex; flex-direction: column; gap: 14px;
+    scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+  }
+  .issue-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px 20px;
+    display: flex; flex-direction: column; gap: 10px; transition: border-color 0.2s;
+  }
+  .issue-card.highlight { border-color: var(--accent); }
+  .issue-card-header { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  .issue-status-badge {
+    font-family: 'Space Mono', monospace; font-size: 9px; letter-spacing: 0.1em;
+    padding: 3px 8px; border-radius: 20px; border: 1px solid; flex-shrink: 0; margin-top: 2px;
+  }
+  .issue-status-open { border-color: #f87171; color: #f87171; }
+  .issue-status-bandaid { border-color: #f59e0b; color: #f59e0b; }
+  .issue-status-resolved { border-color: #7effa0; color: #7effa0; }
+  .issue-title { font-family: 'Space Mono', monospace; font-size: 13px; color: var(--text); flex: 1; }
+  .issue-dates {
+    font-size: 11px; color: var(--text-dim); font-family: 'Space Mono', monospace;
+    margin-left: auto; text-align: right; flex-shrink: 0;
+  }
+  .issue-section-label {
+    font-family: 'Space Mono', monospace; font-size: 9px; letter-spacing: 0.1em;
+    color: var(--text-dim); text-transform: uppercase; margin-bottom: 3px;
+  }
+  .issue-text { font-size: 13px; color: var(--text-mid); line-height: 1.6; white-space: pre-wrap; word-break: break-word; overflow-wrap: break-word; }
+  .issue-components { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .issue-comp-chip {
+    font-family: 'Space Mono', monospace; font-size: 9px; letter-spacing: 0.05em;
+    padding: 3px 9px; border-radius: 20px; border: 1px solid; cursor: pointer; transition: opacity 0.2s;
+  }
+  .issue-comp-chip:hover { opacity: 0.7; }
+  .issue-comp-chip.fuzzy { box-shadow: 0 0 0 2px #f59e0b; }
+  .node-issue-link {
+    display: flex; align-items: center; gap: 8px; padding: 6px 0;
+    border-bottom: 1px solid var(--border); cursor: pointer; transition: background 0.15s;
+  }
+  .node-issue-link:last-child { border-bottom: none; }
+  .node-issue-link:hover { background: var(--surface2); border-radius: 4px; padding-left: 6px; }
+
+  /* ── ALL NODES PANEL ── */
+  .all-nodes-btn {
+    margin-top: 8px;
+    background: none;
+    border: 1px solid #ffffff;
+    color: #ffffff;
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.06em;
+    padding: 4px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    width: 100%;
+    transition: all 0.2s;
+    text-align: left;
+    pointer-events: all;
+  }
+  .all-nodes-btn:hover { border-color: #ffffff; color: #ffffff; }
+  .all-nodes-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 150;
+    pointer-events: none;
+  }
+  .all-nodes-panel {
+    position: absolute;
+    bottom: 60px;
+    left: 18px;
+    width: 320px;
+    max-height: 480px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    pointer-events: all;
+  }
+  .all-nodes-panel.hidden { display: none; }
+  .all-nodes-header {
+    padding: 12px 16px 10px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .all-nodes-search-wrap {
+    padding: 8px 12px 6px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .all-nodes-search {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12px;
+    padding: 5px 10px;
+    outline: none;
+    box-sizing: border-box;
+    transition: border-color 0.2s;
+  }
+  .all-nodes-search:focus { border-color: var(--accent); }
+  .all-nodes-search::placeholder { color: var(--text-dim); }
+  .all-nodes-title {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+  .all-nodes-close {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 13px;
+    padding: 0 2px;
+    transition: color 0.2s;
+  }
+  .all-nodes-close:hover { color: var(--text); }
+  .all-nodes-body {
+    overflow-y: auto;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .all-nodes-category {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .all-nodes-cat-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .all-nodes-cat-label::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+  .all-nodes-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .all-nodes-chip {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.03em;
+    padding: 3px 8px;
+    border-radius: 20px;
+    border: 1px solid;
+    cursor: pointer;
+    transition: opacity 0.2s, background 0.2s;
+    user-select: all;
+  }
+  .all-nodes-chip:hover { opacity: 0.7; }
+  .export-modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+    z-index: 300; display: flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(3px);
+  }
+  .export-modal-overlay.hidden { display: none !important; }
+  .export-modal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; width: 340px; overflow: hidden;
+  }
+  .export-modal-header {
+    padding: 18px 22px 12px; border-bottom: 1px solid var(--border);
+    font-family: 'Space Mono', monospace; font-size: 12px;
+    letter-spacing: 0.08em; color: var(--text);
+  }
+  .export-modal-body {
+    padding: 16px 22px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .export-option-btn {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text-mid); font-family: 'DM Sans', sans-serif;
+    font-size: 13px; padding: 10px 14px; border-radius: 6px;
+    cursor: pointer; text-align: left; transition: all 0.2s; width: 100%;
+  }
+  .export-option-btn:hover { border-color: var(--accent); color: var(--text); }
+  .export-modal-footer {
+    padding: 10px 22px 16px; display: flex; justify-content: flex-end;
+  }
+  .export-cancel-btn {
+    background: none; border: 1px solid var(--border); color: var(--text-dim);
+    font-family: 'Space Mono', monospace; font-size: 10px;
+    padding: 6px 14px; border-radius: 5px; cursor: pointer; transition: all 0.2s;
+  }
+  .export-cancel-btn:hover { border-color: var(--text-mid); color: var(--text); }
+
+  /* ── SYSTEM SETUP BUTTON ── */
+  .setup-btn {
+    background: none;
+    border: 1px solid var(--text-dim);
+    color: var(--text-dim);
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    padding: 5px 12px;
+    border-radius: 5px;
+    cursor: pointer;
+    letter-spacing: 0.06em;
+    transition: all 0.2s;
+  }
+  .setup-btn:hover { border-color: var(--accent-laser); color: var(--accent-laser); }
+
+  /* ── SYSTEM SETUP OVERLAY ── */
+  .setup-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+    z-index: 250; display: flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(3px);
+  }
+  .setup-overlay.hidden { display: none !important; }
+  .setup-modal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; width: min(660px, 92vw); height: 80vh;
+    display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.6);
+  }
+  .setup-modal-header {
+    padding: 18px 22px 14px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .setup-modal-title {
+    font-family: 'Space Mono', monospace; font-size: 12px;
+    letter-spacing: 0.08em; color: var(--text);
+  }
+  .setup-modal-header-actions {
+    display: flex; align-items: center; gap: 8px;
+  }
+  .setup-edit-btn, .setup-save-btn {
+    font-family: 'Space Mono', monospace; font-size: 9px;
+    letter-spacing: 0.06em; padding: 5px 12px; border-radius: 5px;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .setup-edit-btn {
+    background: none; border: 1px solid var(--border); color: var(--text-dim);
+  }
+  .setup-edit-btn:hover { border-color: var(--text-mid); color: var(--text); }
+  .setup-save-btn {
+    background: var(--accent); border: 1px solid var(--accent);
+    color: #000; font-weight: 700;
+  }
+  .setup-save-btn:hover { filter: brightness(1.15); }
+  .setup-close-btn {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text-mid); width: 28px; height: 28px;
+    border-radius: 6px; cursor: pointer; font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.2s;
+  }
+  .setup-close-btn:hover { background: var(--border); color: var(--text); }
+  .setup-modal-body {
+    flex: 1 1 0; min-height: 0; height: 0; overflow-y: auto; padding: 16px 22px 20px;
+    scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+
+  /* ── VIEW MODE ── */
+  .setup-section-header {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 0 4px; cursor: pointer; user-select: none;
+    margin-bottom: 4px;
+  }
+  .setup-section-toggle {
+    font-size: 15px; color: var(--text-dim);
+    transition: transform 0.2s; flex-shrink: 0;
+    font-family: 'Space Mono', monospace;
+  }
+  .setup-section-toggle.collapsed { transform: rotate(-90deg); }
+  .setup-section-name {
+    font-family: 'Space Mono', monospace; font-size: 10px;
+    letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-mid);
+    flex: 1;
+  }
+  .setup-section-body {
+    display: flex; flex-direction: column; gap: 0; margin-left: 18px;
+    overflow: hidden; transition: max-height 0.25s ease;
+    border-bottom: 1px solid var(--border); padding-bottom: 6px;
+  }
+  .setup-section-body .setup-step-row { border-bottom: none; }
+  .setup-section-body.collapsed { display: none; }
+  .setup-step-row {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 6px 2px; border-bottom: 1px solid var(--border);
+  }
+  .setup-step-row:last-child { border-bottom: none; }
+  .setup-step-row.top-level { margin-left: 0; }
+  .setup-checkbox {
+    margin-top: 2px; flex-shrink: 0;
+    accent-color: var(--accent); width: 14px; height: 14px; cursor: pointer;
+  }
+  .setup-step-text {
+    flex: 1; font-size: 13px; color: var(--text-mid); line-height: 1.5;
+    word-break: break-word;
+  }
+  .setup-step-text.checked {
+    color: var(--text-dim); text-decoration: line-through;
+  }
+  /* node chip inside step text */
+  .setup-node-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-family: 'Space Mono', monospace; font-size: 9px;
+    letter-spacing: 0.04em; padding: 2px 7px; border-radius: 20px;
+    border: 1px solid; cursor: pointer; vertical-align: middle;
+    transition: opacity 0.2s; white-space: nowrap;
+  }
+  .setup-node-chip:hover { opacity: 0.7; }
+  .setup-node-chip.broken {
+    border-color: #f87171 !important; color: #f87171 !important;
+    box-shadow: 0 0 0 1px #f87171;
+  }
+  .setup-node-chip-dot {
+    width: 6px; height: 6px; border-radius: 1px; flex-shrink: 0;
+  }
+
+  /* ── EDIT MODE ── */
+  .setup-edit-section {
+    border: 1px solid var(--border); border-radius: 8px;
+    margin-bottom: 8px;
+  }
+  .setup-edit-section-header {
+    display: flex; align-items: center; gap: 6px;
+    padding: 8px 10px; background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+  }
+  .setup-edit-section-name {
+    flex: 1; background: transparent; border: none; outline: none;
+    font-family: 'Space Mono', monospace; font-size: 10px;
+    letter-spacing: 0.08em; color: var(--text); padding: 2px 4px;
+    border-bottom: 1px solid transparent; transition: border-color 0.2s;
+  }
+  .setup-edit-section-name:focus { border-bottom-color: var(--accent); }
+  .setup-edit-section-body {
+    display: flex; flex-direction: column;
+  }
+  .setup-edit-step-row {
+    display: flex; align-items: center; gap: 6px;
+    padding: 7px 10px; border-bottom: 1px solid var(--border);
+  }
+  .setup-edit-step-row:last-child { border-bottom: none; }
+  .setup-drag-handle {
+    color: var(--text-dim); font-size: 12px; cursor: grab;
+    padding: 0 2px; flex-shrink: 0; user-select: none;
+    font-family: 'Space Mono', monospace;
+  }
+  .setup-drag-handle:active { cursor: grabbing; }
+  .setup-step-inp {
+    flex: 1; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 4px; color: var(--text); font-family: 'DM Sans', sans-serif;
+    font-size: 12px; padding: 5px 8px; transition: border-color 0.2s;
+    min-width: 0;
+  }
+  .setup-step-inp:focus { outline: none; border-color: var(--accent); }
+  .setup-step-del {
+    background: none; border: none; color: var(--text-dim);
+    cursor: pointer; font-size: 13px; padding: 0 2px;
+    flex-shrink: 0; transition: color 0.2s;
+  }
+  .setup-step-del:hover { color: #f87171; }
+  .setup-move-btn {
+    background: none; border: 1px solid var(--border); color: var(--text-dim);
+    font-size: 10px; width: 20px; height: 20px; border-radius: 3px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; padding: 0; transition: all 0.15s;
+  }
+  .setup-move-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .setup-add-step-row {
+    display: flex; gap: 6px; padding: 8px 10px;
+    border-top: 1px dashed var(--border);
+  }
+  .setup-add-step-inp {
+    flex: 1; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 4px; color: var(--text); font-family: 'DM Sans', sans-serif;
+    font-size: 12px; padding: 5px 8px; transition: border-color 0.2s;
+    min-width: 0;
+  }
+  .setup-add-step-inp:focus { outline: none; border-color: var(--accent); }
+  .setup-add-step-btn {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text-mid);
+    font-family: 'Space Mono', monospace; font-size: 9px; padding: 5px 10px;
+    border-radius: 4px; cursor: pointer; white-space: nowrap; transition: all 0.2s;
+  }
+  .setup-add-step-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .setup-edit-section-del {
+    background: none; border: none; color: var(--text-dim);
+    cursor: pointer; font-size: 13px; padding: 0 2px;
+    flex-shrink: 0; transition: color 0.2s;
+  }
+  .setup-edit-section-del:hover { color: #f87171; }
+  .setup-edit-actions {
+    display: flex; gap: 8px; padding: 4px 0 8px;
+    border-top: 1px dashed var(--border); margin-top: 4px;
+  }
+  .setup-add-section-btn, .setup-add-toplevel-btn {
+    background: none; border: 1px dashed var(--border); color: var(--text-dim);
+    font-family: 'Space Mono', monospace; font-size: 9px; padding: 6px 12px;
+    border-radius: 5px; cursor: pointer; transition: all 0.2s;
+  }
+  .setup-add-section-btn:hover, .setup-add-toplevel-btn:hover {
+    border-color: var(--accent); color: var(--accent);
+  }
+
+  /* ── # AUTOCOMPLETE ── */
+  .setup-hash-dropdown {
+    position: fixed; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; z-index: 9999; max-height: 200px; overflow-y: auto;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+    min-width: 200px;
+  }
+  .setup-hash-option {
+    padding: 7px 12px; font-size: 12px; cursor: pointer;
+    display: flex; align-items: center; gap: 8px;
+    color: var(--text-mid); font-family: 'DM Sans', sans-serif;
+    transition: background 0.15s;
+  }
+  .setup-hash-option:hover, .setup-hash-option.active {
+    background: var(--surface2); color: var(--text);
+  }
+  .setup-hash-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+  /* ── UNDO / REDO ── */
+  .history-btn {
+    background: none;
+    border: 1px solid var(--text-dim);
+    color: var(--text-dim);
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    padding: 5px 10px;
+    border-radius: 5px;
+    cursor: pointer;
+    letter-spacing: 0.06em;
+    transition: all 0.2s;
+  }
+  .history-btn:hover:not(:disabled) { border-color: #ffffff; color: #ffffff; }
+  .history-btn:disabled { opacity: 0.3; cursor: default; }
+  .header-sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+
+  /* ── LIGHT PATH HIGHLIGHT ── */
+  .node-group { transition: opacity 0.25s; }
+  .node-group.path-dim { opacity: 0.2; }
+  .path-legend {
+    position: absolute;
+    top: 14px;
+    left: 18px;
+    max-width: 320px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+  .path-legend-title {
+    font-family: 'Space Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+  }
+  .path-legend-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .path-fit-btn {
+    background: none; border: 1px solid var(--border); color: var(--text-dim);
+    font-family: 'Space Mono', monospace; font-size: 8px; letter-spacing: 0.06em;
+    padding: 2px 7px; border-radius: 4px; cursor: pointer; transition: all 0.2s; flex-shrink: 0;
+  }
+  .path-fit-btn:hover { border-color: #ffffff; color: #ffffff; }
+  .path-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 0;
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    color: var(--text-mid);
+    cursor: pointer;
+  }
+  .path-legend-item:hover { color: var(--text); }
+  .path-legend-swatch { width: 20px; height: 3px; border-radius: 2px; flex-shrink: 0; }
+  .path-legend-sub { color: var(--text-dim); font-family: 'DM Sans', sans-serif; font-size: 10px; }
+  .path-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .path-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-family: 'Space Mono', monospace; font-size: 9px;
+    padding: 3px 9px; border-radius: 20px; border: 1px solid; cursor: pointer;
+  }
+  .path-chip-swatch { width: 12px; height: 3px; border-radius: 2px; }
+
+  /* ── GITHUB ISSUES ── */
+  .issues-field-label {
+    font-family: 'Space Mono', monospace; font-size: 9px;
+    color: var(--text-dim); letter-spacing: 0.08em;
+  }
+  .issues-filter {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 5px;
+    color: var(--text-mid); font-family: 'DM Sans', sans-serif; font-size: 11px;
+    padding: 6px 8px;
+  }
+  .issue-status-closed { border-color: var(--text-dim); color: var(--text-dim); }
+  .issue-number {
+    font-family: 'Space Mono', monospace; font-size: 11px; color: var(--text-dim);
+    text-decoration: none; flex-shrink: 0; margin-top: 1px;
+  }
+  .issue-number:hover { color: var(--accent); }
+  .issue-labels { display: flex; flex-wrap: wrap; gap: 5px; }
+  .issue-label-chip {
+    font-family: 'Space Mono', monospace; font-size: 9px;
+    padding: 2px 8px; border-radius: 20px; border: 1px solid;
+  }
+  .issue-footer {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    font-size: 11px; color: var(--text-dim); font-family: 'Space Mono', monospace;
+  }
+  .issue-footer a, .issue-link-btn {
+    color: var(--text-dim); text-decoration: none; background: none; border: none;
+    font-family: 'Space Mono', monospace; font-size: 11px; cursor: pointer; padding: 0;
+  }
+  .issue-footer a:hover, .issue-link-btn:hover { color: var(--accent); }
+  .issue-comment {
+    border-left: 2px solid var(--border); padding: 4px 0 4px 12px; margin-top: 8px;
+  }
+  .issue-comment-meta {
+    font-family: 'Space Mono', monospace; font-size: 9px; color: var(--text-dim);
+    margin-bottom: 3px; letter-spacing: 0.04em;
+  }
+  .report-issue-btn {
+    background: none; border: 1px dashed var(--border); color: var(--text-dim);
+    font-family: 'Space Mono', monospace; font-size: 9px; letter-spacing: 0.06em;
+    padding: 6px 10px; border-radius: 5px; cursor: pointer; width: 100%;
+    margin-top: 8px; transition: all 0.2s; text-align: left;
+  }
+  .report-issue-btn:hover { border-color: #f87171; color: #f87171; }
+
+  /* ── SETUP: sub-steps, notes, live field values, counters ── */
+  .setup-step-row.level-1 { margin-left: 24px; }
+  .setup-step-row.level-1 .setup-step-text { font-size: 12.5px; }
+  .setup-section-note {
+    font-size: 11.5px; color: var(--text-dim); font-style: italic;
+    line-height: 1.5; padding: 2px 2px 6px;
+  }
+  .setup-section-count {
+    font-family: 'Space Mono', monospace; font-size: 9px; color: var(--text-dim);
+    letter-spacing: 0.06em;
+  }
+  .setup-section-count.done { color: #7effa0; }
+  .setup-field-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-family: 'Space Mono', monospace; font-size: 9.5px;
+    padding: 1px 7px; border-radius: 4px; border: 1px dashed;
+    cursor: pointer; vertical-align: middle; white-space: nowrap;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  }
+  .setup-field-chip:hover { opacity: 0.75; }
+  .setup-field-chip.broken { border-color: #f87171 !important; color: #f87171 !important; }
+  .setup-indent-btn {
+    background: none; border: 1px solid var(--border); color: var(--text-dim);
+    font-size: 10px; width: 22px; height: 20px; border-radius: 3px;
+    cursor: pointer; flex-shrink: 0; padding: 0; transition: all 0.15s;
+  }
+  .setup-indent-btn:hover, .setup-indent-btn.on { border-color: var(--accent); color: var(--accent); }
+  .setup-edit-note-inp {
+    width: 100%; background: transparent; border: none; outline: none;
+    border-bottom: 1px dashed var(--border); color: var(--text-dim);
+    font-family: 'DM Sans', sans-serif; font-style: italic; font-size: 11.5px;
+    padding: 6px 10px;
+  }
+  .setup-edit-note-inp:focus { border-bottom-color: var(--accent); color: var(--text); }
+  .setup-collapse-opt {
+    display: flex; align-items: center; gap: 4px; flex-shrink: 0;
+    font-family: 'Space Mono', monospace; font-size: 8px; color: var(--text-dim);
+    letter-spacing: 0.06em; cursor: pointer;
+  }
+  .setup-collapse-opt input { accent-color: var(--accent); cursor: pointer; }
+  .setup-hash-value { color: var(--text-dim); font-size: 11px; margin-left: auto; padding-left: 10px;
+    max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .setup-help {
+    font-size: 11px; color: var(--text-dim); line-height: 1.5;
+    padding: 0 0 8px; border-bottom: 1px dashed var(--border); margin-bottom: 6px;
+  }
+  .setup-help code { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--text-mid); }
+
+  .path-start-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .path-start-toggle {
+    display: flex; align-items: center; gap: 6px; cursor: pointer;
+    font-family: 'Space Mono', monospace; font-size: 10px; color: var(--text-mid);
+  }
+  .path-start-toggle input { accent-color: var(--accent); cursor: pointer; }
+  .path-start-color {
+    width: 30px; height: 20px; padding: 0; border: 1px solid var(--border);
+    border-radius: 4px; background: none; cursor: pointer;
+  }
+  .path-start-color:disabled { opacity: 0.3; cursor: default; }
+  .path-start-hint { font-size: 10px; color: var(--text-dim); font-style: italic; }
+
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><span id="header-title" style="cursor:pointer;color:inherit;" title="Click to rename this system" onclick="renameSystem()">New system</span> <span>// System Map</span> <span id="header-version" style="color:var(--text-dim);font-size:11px;margin-left:8px;"></span></div>
+  <div style="display:flex;align-items:center;gap:8px">
+    <button class="history-btn" id="undo-btn" onclick="undo()" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
+    <button class="history-btn" id="redo-btn" onclick="redo()" title="Redo (Ctrl+Y)" disabled>↷ Redo</button>
+    <span class="header-sep"></span>
+    <button class="setup-btn" onclick="openSetupModal()">⏻ Setup</button>
+    <button class="issues-btn" id="issues-btn" onclick="openIssuesView()">⚠ Issues<span class="issues-badge" id="issues-badge"></span></button>
+    <button class="save-btn" onclick="saveData()" title="Write system-data.js (the only file that holds this system's data)">Save data ↓</button>
+    <button class="export-btn" onclick="openExportModal()">Export</button>
+  </div>
+</header>
+<div class="layout">
+  <div class="canvas-area">
+    <svg id="network" viewBox="0 0 1000 620"></svg>
+    <div class="legend" id="legend"></div>
+    <div class="path-legend hidden" id="path-legend"></div>
+    <div class="zoom-controls">
+      <button class="zoom-btn" onclick="zoom(1.2)">+</button>
+      <button class="zoom-btn" onclick="zoom(0.83)">−</button>
+      <button class="zoom-btn" onclick="resetZoom()" title="Reset">⊙</button>
+    </div>
+  </div>
+  <div class="panel" id="panel">
+    <div class="panel-header">
+      <div class="panel-tag" id="panel-tag"></div>
+      <div class="panel-title" id="panel-title"></div>
+      <button class="close-btn" onclick="closePanel()">✕</button>
+    </div>
+    <div class="panel-body" id="panel-body"></div>
+  </div>
+</div>
+<div class="issues-overlay hidden" id="issues-overlay">
+  <div class="issues-modal">
+    <div class="issues-header">
+      <div style="display:flex;align-items:center;gap:12px;flex:1;min-width:0;">
+        <div class="logo" style="flex-shrink:0;">⚠ Issues <span>// GitHub</span></div>
+        <input class="issues-search" id="issues-search" type="text" placeholder="Search title, description, resolution, component, label, #number…">
+        <select class="issues-filter" id="issues-filter" title="Filter by status">
+          <option value="all">All</option>
+          <option value="active">Open + Band-Aid</option>
+          <option value="open">Open</option>
+          <option value="bandaid">Band-Aid</option>
+          <option value="resolved">Resolved</option>
+          <option value="closed">Closed (not planned)</option>
+        </select>
+      </div>
+      <div style="display:flex;align-items:flex-end;gap:8px;flex-shrink:0;">
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          <div class="issues-field-label">GITHUB REPOSITORY (owner/repo) · SYSTEM</div>
+          <div style="display:flex;gap:6px;">
+            <input class="issues-url-input" id="issues-repo" type="text" placeholder="e.g. your-lab/system-map" style="width:210px;flex:none;">
+            <input class="issues-url-input" id="issues-system" type="text" placeholder="System name" title="This map's system: only issues for this system are shown (empty = all)" style="width:130px;flex:none;">
+            <button class="issues-action-btn" onclick="fetchIssues()">↻ Update</button>
+            <button class="issues-action-btn" onclick="newIssue()">＋ New issue</button>
+            <button class="issues-action-btn" onclick="openRepoIssues()" title="Open the issues page on GitHub">↗ GitHub</button>
+            <button class="issues-action-btn" onclick="setGithubToken()" title="Optional token for private repositories (stored in this browser only)">⚿ Token</button>
+          </div>
+        </div>
+        <button class="issues-action-btn" onclick="closeIssuesView()">✕</button>
+      </div>
+    </div>
+    <div class="issues-status" id="issues-status"></div>
+    <div class="issues-body" id="issues-body"></div>
+  </div>
+</div>
+<div class="modal-backdrop" id="modal-backdrop">
+  <div class="modal" id="add-node-modal">
+    <div class="modal-header">
+      <span class="modal-title">EDIT NODE</span>
+      <button class="close-btn" onclick="closeAddNodeModal()">✕</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-footer">
+      <button class="modal-btn modal-btn-cancel" onclick="closeAddNodeModal()">Cancel</button>
+      <button class="modal-btn modal-btn-create" id="modal-create-btn">Create Node</button>
+    </div>
+  </div>
+</div>
+<div class="all-nodes-panel hidden" id="all-nodes-panel">
+    <div class="all-nodes-header">
+      <div class="all-nodes-title">All Components</div>
+      <button class="all-nodes-close" onclick="closeAllNodes()">✕</button>
+    </div>
+    <div class="all-nodes-search-wrap">
+      <input class="all-nodes-search" id="all-nodes-search" type="text" placeholder="Search components…" oninput="filterAllNodes(this.value)" autocomplete="off">
+    </div>
+    <div class="all-nodes-body" id="all-nodes-body"></div>
+  </div>
+<div class="setup-overlay hidden" id="setup-overlay">
+  <div class="setup-modal">
+    <div class="setup-modal-header">
+      <span class="setup-modal-title">SYSTEM SETUP &amp; WORKFLOW</span>
+      <div class="setup-modal-header-actions">
+        <button class="setup-edit-btn" id="setup-reset-btn" onclick="resetSetupChecks()" title="Untick every step">↺ Reset</button>
+        <button class="setup-edit-btn" id="setup-edit-btn" onclick="enterSetupEditMode()">✎ Edit</button>
+        <button class="setup-save-btn hidden" id="setup-save-edit-btn" onclick="saveSetupEdit()">Save Changes</button>
+        <button class="setup-close-btn" onclick="closeSetupModal()">✕</button>
+      </div>
+    </div>
+    <div class="setup-modal-body" id="setup-modal-body"></div>
+  </div>
+</div>
+<div class="export-modal-overlay hidden" id="export-modal-overlay">
+  <div class="export-modal">
+    <div class="export-modal-header">EXPORT</div>
+    <div class="export-modal-body">
+      <button class="export-option-btn" onclick="doExport('map')">&#128196; System Map only <span style="font-size:11px;color:var(--text-dim);display:block;margin-top:2px;">Downloads the knowledge base as .txt</span></button>
+      <button class="export-option-btn" onclick="doExport('issues')">&#9888; Issues Log only <span style="font-size:11px;color:var(--text-dim);display:block;margin-top:2px;">Downloads the GitHub issues as .csv</span></button>
+      <button class="export-option-btn" onclick="doExport('both')">&#128230; Both <span style="font-size:11px;color:var(--text-dim);display:block;margin-top:2px;">Downloads both files</span></button>
+      <button class="export-option-btn" onclick="doExport('standalone')">&#128190; Standalone map <span style="font-size:11px;color:var(--text-dim);display:block;margin-top:2px;">One .html file with code + data, to send or keep offline</span></button>
+    </div>
+    <div class="export-modal-footer">
+      <button class="export-cancel-btn" onclick="closeExportModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+<!-- This system's data. Absent in the main repository: the map then opens empty. -->
+<script>window.SYSTEM_DATA = null;</script>
+<script src="system-data.js"></script>
+<script>
+const VERSION = 'v30.0';   // version of the CODE (this file, from the main repository)
+
+// ── SYSTEM DATA ──────────────────────────────────────────────────────────────
+// Everything about one particular system lives in system-data.js, next to this
+// file. It sets  window.SYSTEM_DATA = { format, revision, systemName, githubRepo,
+// nodes, setup }  and is the only file that "Save data" writes.
+// This file holds code only, so a lab's copy (fork) can take code updates from the
+// main repository without merge conflicts. Without system-data.js the map opens
+// empty, ready to describe a new system.
+const DATA_FORMAT = 1;   // bump (and add a migration below) if the data layout changes
+const SYSTEM_DATA = migrateSystemData(window.SYSTEM_DATA);
+let DATA_REVISION = SYSTEM_DATA.revision || 0;
+
+// GITHUB_REPO: "owner/repo" whose GitHub Issues hold the issues log.
+// SYSTEM_NAME: this map's system. Issues name their system, and the map shows only
+//              issues whose "System" matches (empty = show every issue).
+let GITHUB_REPO = SYSTEM_DATA.githubRepo || '';
+let SYSTEM_NAME = SYSTEM_DATA.systemName || '';
+
+function migrateSystemData(d) {
+  if (!d || typeof d !== 'object') return { nodes: [], setup: [] };
+  if ((d.format || 1) > DATA_FORMAT) {
+    alert('system-data.js was saved by a newer version of the System Map (data format ' + d.format +
+          '). Update index.html from the main repository before editing, or changes may be lost.');
+  }
+  // Future layout changes: upgrade older formats here, e.g. if (d.format === 1) { ...; d.format = 2; }
+  return d;
+}
+
+const COLOR_CATEGORIES = [
+  { color: '#ff4b00', label: 'Light Sources' },
+  { color: '#38bdf8', label: 'Lenses, Mirrors & Light Modulators' },
+  { color: '#ffffff', label: 'Sample' },
+  { color: '#7effa0', label: 'Detectors' },
+  { color: '#ffb347', label: 'Electronics, Signal Modulators & Indicators' },
+  { color: '#bcbcbc', label: 'Mechanical components' },
+  { color: '#cd83f2', label: 'Software' },
+  { color: '#fce303', label: 'Other Systems - Experiment-specific' },
+];
+
+
+// ── DATA MODEL ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const NODES = Array.isArray(SYSTEM_DATA.nodes) ? SYSTEM_DATA.nodes : [];
+
+
+// ── STATE ──────────────────────────────────────────────────────────────────
+let activeNode = null;
+let scale = 1, panX = 0, panY = 0;
+let isPanning = false, lastPanX = 0, lastPanY = 0;
+
+// ── PERSISTENCE ────────────────────────────────────────────────────────────
+let hasUnsavedChanges = false;
+let _simulation = null; // current D3 simulation - stopped before rebuild
+
+// markDirty() records an undo step immediately. Pass 'typing' from text inputs:
+// keystrokes are then grouped and recorded once typing pauses.
+function markDirty(kind) {
+  hasUnsavedChanges = true;
+  if (kind === 'typing') {
+    clearTimeout(_historyTimer);
+    _historyTimer = setTimeout(commitHistory, 600);
+  } else {
+    commitHistory();
+  }
+}
+
+window.addEventListener('beforeunload', (e) => {
+  if (!hasUnsavedChanges) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
+
+// ── UNDO / REDO ────────────────────────────────────────────────────────────
+// Snapshot history of the document data (nodes + setup checklist).
+// Node positions are kept outside the snapshot's identity, so dragging the layout
+// never creates undo steps, and undoing never makes the layout jump around.
+const HISTORY_LIMIT = 200;
+let _history = [];
+let _historyIdx = -1;
+let _savedHistoryIdx = 0;
+let _historyTimer = null;
+
+// Serialise one node to plain data (shared by save + history).
+function serialiseNode(n, withPos) {
+  const out = {
+    id:        n.id,
+    label:     n.label,
+    sublabel:  n.sublabel || '',
+    color:     n.color,
+  };
+  if (n.pathColor) out.pathColor = n.pathColor;
+  if (withPos) {
+    out.x = n.x != null ? Math.round(n.x) : undefined;
+    out.y = n.y != null ? Math.round(n.y) : undefined;
+  }
+  out.lightNext = (n.lightNext || []).slice();
+  out.fields    = (n.fields || []).map(f => ({ key: f.key, label: f.label, value: f.value || '' }));
+  out.cables    = (n.cables || []).map(c => ({
+    to:        c.to || '',
+    cableId:   c.cableId   || '',
+    signal:    c.signal    || '',
+    connector: c.connector || '',
+  }));
+  out.files     = (n.files || []).map(f => ({ url: f.url, label: f.label || '' }));
+  return out;
+}
+
+function captureState() {
+  const data = JSON.stringify({ nodes: NODES.map(n => serialiseNode(n, false)), setup: SETUP_STEPS });
+  const pos = {};
+  NODES.forEach(n => { if (n.x != null) pos[n.id] = [n.x, n.y]; });
+  return { data, pos };
+}
+
+function commitHistory() {
+  clearTimeout(_historyTimer);
+  _historyTimer = null;
+  const s = captureState();
+  if (_historyIdx >= 0 && _history[_historyIdx].data === s.data) return;
+  _history = _history.slice(0, _historyIdx + 1);
+  _history.push(s);
+  if (_history.length > HISTORY_LIMIT) { _history.shift(); _savedHistoryIdx--; }
+  _historyIdx = _history.length - 1;
+  updateHistoryButtons();
+}
+
+function initHistory() {
+  _history = [captureState()];
+  _historyIdx = 0;
+  _savedHistoryIdx = 0;
+  updateHistoryButtons();
+}
+
+function updateHistoryButtons() {
+  const u = document.getElementById('undo-btn');
+  const r = document.getElementById('redo-btn');
+  if (u) u.disabled = _historyIdx <= 0;
+  if (r) r.disabled = _historyIdx >= _history.length - 1;
+}
+
+function undo() {
+  if (_historyTimer) commitHistory();
+  if (_historyIdx <= 0) return;
+  _historyIdx--;
+  restoreState(_history[_historyIdx]);
+}
+
+function redo() {
+  if (_historyTimer) commitHistory();
+  if (_historyIdx >= _history.length - 1) return;
+  _historyIdx++;
+  restoreState(_history[_historyIdx]);
+}
+
+function restoreState(s) {
+  const d = JSON.parse(s.data);
+  // Keep the current on-screen position of every node that still exists; nodes
+  // brought back by the undo return to where they were when last recorded.
+  const livePos = {};
+  NODES.forEach(n => { if (n.x != null) livePos[n.id] = [n.x, n.y]; });
+  if (_simulation) _simulation.stop();
+  NODES.length = 0;
+  d.nodes.forEach(n => {
+    const p = livePos[n.id] || s.pos[n.id];
+    if (p) { n.x = p[0]; n.y = p[1]; }
+    NODES.push(n);
+  });
+  SETUP_STEPS = d.setup;
+  hasUnsavedChanges = _historyIdx !== _savedHistoryIdx;
+
+  const keep = activeNode && NODES.some(n => n.id === activeNode) ? activeNode : null;
+  activeNode = null;
+  buildNetwork();
+  if (keep) openPanel(keep); else closePanel();
+
+  const setupOpen = !document.getElementById('setup-overlay').classList.contains('hidden');
+  if (setupOpen && !_setupEditMode) renderSetupView();
+  const issuesOpen = !document.getElementById('issues-overlay').classList.contains('hidden');
+  if (issuesOpen) renderIssues(document.getElementById('issues-search').value || '');
+  updateHistoryButtons();
+}
+
+// Ctrl/Cmd+Z = undo, Ctrl/Cmd+Y = redo (Ctrl+Shift+Z also works).
+// Inside a text field the browser's own text undo is left alone.
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  const t = e.target;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  const k = (e.key || '').toLowerCase();
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+  else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
+});
+
+// ── SAVE ─────────────────────────────────────────────────────────────────────
+
+function systemSlug() {
+  return (SYSTEM_NAME || 'system').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'system';
+}
+
+function buildSystemData(revision) {
+  return {
+    format:     DATA_FORMAT,
+    revision:   revision,
+    savedWith:  VERSION,
+    savedAt:    new Date().toISOString().slice(0, 10),
+    systemName: SYSTEM_NAME,
+    githubRepo: GITHUB_REPO,
+    nodes:      NODES.map(n => serialiseNode(n, true)),
+    setup:      SETUP_STEPS,
+  };
+}
+
+// The text of system-data.js (stable, pretty-printed: readable diffs on GitHub)
+function systemDataJs(data) {
+  return '// System Map data for: ' + (data.systemName || '(unnamed system)') + '\n'
+    + '// Written by the System Map (index.html) when you click "Save data". Edit it in the map, not by hand.\n'
+    + 'window.SYSTEM_DATA = ' + JSON.stringify(data, null, 2).replace(/<\//g, '<\\/') + ';\n';
+}
+
+function downloadText(text, filename, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+// In Chrome/Edge, "Save data" writes straight into system-data.js (you pick the
+// file once per session); other browsers download it instead.
+let _dataFileHandle = null;
+
+async function writeDataFile(text) {
+  if (window.showSaveFilePicker) {
+    try {
+      if (!_dataFileHandle) {
+        _dataFileHandle = await window.showSaveFilePicker({
+          suggestedName: 'system-data.js',
+          id: 'system-map-data',
+          types: [{ description: 'System Map data', accept: { 'text/javascript': ['.js'] } }],
+        });
+      }
+      const w = await _dataFileHandle.createWritable();
+      await w.write(text);
+      await w.close();
+      return 'file';
+    } catch (err) {
+      if (err && err.name === 'AbortError') return 'cancelled';
+      _dataFileHandle = null; // fall back to a download
+    }
+  }
+  downloadText(text, 'system-data.js', 'text/javascript');
+  return 'download';
+}
+
+async function saveData() {
+  if (_historyTimer) commitHistory();
+  const data = buildSystemData(DATA_REVISION + 1);
+  const how = await writeDataFile(systemDataJs(data));
+  if (how === 'cancelled') return;
+  DATA_REVISION = data.revision;
+  hasUnsavedChanges = false;
+  _savedHistoryIdx = _historyIdx;
+  updateHeader();
+  flashSaveStatus(how === 'file'
+    ? 'Saved system-data.js (rev ' + DATA_REVISION + ')'
+    : 'Downloaded system-data.js (rev ' + DATA_REVISION + ') - move it next to index.html');
+}
+
+function flashSaveStatus(msg) {
+  const btn = document.querySelector('.save-btn');
+  if (!btn) return;
+  btn.title = msg;
+  const old = btn.textContent;
+  btn.textContent = '✓ ' + (msg.startsWith('Saved') ? 'Saved' : 'Downloaded');
+  setTimeout(() => { btn.textContent = old; }, 1800);
+}
+
+// One self-contained HTML file (code + data), e.g. to send to someone or keep
+// offline. It is a snapshot: edits made in it are saved as a new system-data.js.
+function downloadStandalone() {
+  const scriptEl = Array.from(document.querySelectorAll('script:not([src])'))
+    .find(s => s.textContent.includes('const VERSION'));
+  if (!scriptEl) { alert('Could not locate the map code.'); return; }
+  const html = buildStaticHtml(scriptEl.textContent, systemDataJs(buildSystemData(DATA_REVISION)));
+  downloadText(html, systemSlug() + '_system_map_standalone.html', 'text/html');
+}
+
+// Clean page skeleton: clone <body>, empty dynamic containers, close overlays,
+// then append the data and the code as inline scripts.
+function buildStaticHtml(scriptContent, dataJs) {
+  const style     = document.querySelector('style').outerHTML;
+  const accentVal = document.documentElement.style.getPropertyValue('--accent') || '#bcbcbc';
+  const body      = document.body.cloneNode(true);
+
+  body.querySelectorAll('script, .ac-dropdown, .setup-hash-dropdown').forEach(e => e.remove());
+  ['#network', '#legend', '#path-legend', '#panel-body', '#panel-tag', '#panel-title',
+   '#issues-body', '#issues-status', '#modal-body', '#all-nodes-body', '#setup-modal-body']
+    .forEach(sel => { const e = body.querySelector(sel); if (e) { e.innerHTML = ''; e.removeAttribute('style'); } });
+  body.querySelector('#panel')?.classList.remove('open');
+  body.querySelector('#modal-backdrop')?.classList.remove('open');
+  ['#issues-overlay', '#setup-overlay', '#export-modal-overlay', '#all-nodes-panel', '#path-legend', '#setup-save-edit-btn']
+    .forEach(sel => body.querySelector(sel)?.classList.add('hidden'));
+  ['#setup-edit-btn', '#setup-reset-btn'].forEach(sel => body.querySelector(sel)?.classList.remove('hidden'));
+  body.querySelectorAll('.node-group.active, .node-group.path-dim').forEach(e => e.classList.remove('active', 'path-dim'));
+
+  return `<!DOCTYPE html>
+<html lang="en" style="--accent: ${accentVal}"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>${document.title}</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"><\/script>
+${style}
+</head>
+<body>
+${body.innerHTML.trim()}
+<script>
+${dataJs}
+<\/script>
+<script>
+${scriptContent}
+<\/script>
+</body></html>`;
+}
+
+// ── HEADER: system name + versions ───────────────────────────────────────────
+function updateHeader() {
+  const t = document.getElementById('header-title');
+  if (t) t.textContent = SYSTEM_NAME || 'New system';
+  const v = document.getElementById('header-version');
+  if (v) v.textContent = VERSION + ' · data rev ' + DATA_REVISION;
+  document.title = (SYSTEM_NAME || 'New system') + ' - System Map';
+}
+
+function renameSystem() {
+  const val = prompt('Name of this system (shown in the header and used to match its GitHub issues):', SYSTEM_NAME);
+  if (val === null) return;
+  SYSTEM_NAME = val.trim();
+  const sys = document.getElementById('issues-system');
+  if (sys) sys.value = SYSTEM_NAME;
+  hasUnsavedChanges = true;
+  updateHeader();
+}
+
+function getNodePos(nodeId) {
+  const el = document.getElementById(`node-${nodeId}`);
+  if (!el) return { x: 0, y: 0 };
+  const t = el.getAttribute('transform') || '';
+  const m = t.match(/translate\(([^,]+),([^)]+)\)/);
+  return m ? { x: parseFloat(m[1]), y: parseFloat(m[2]) } : { x: 0, y: 0 };
+}
+
+function refreshNetwork() {
+  const edgeG = document.getElementById('edges');
+  if (!edgeG) return;
+  edgeG.innerHTML = '';
+  const drawnEdges = new Set();
+  NODES.forEach(node => {
+    (node.cables || []).forEach(cable => {
+      if (!cable.to) return;
+      const targetNode = NODES.find(n =>
+        n.id === cable.to ||
+        n.label.replace('\n',' ').toLowerCase() === cable.to.toLowerCase()
+      );
+      if (!targetNode || targetNode.id === node.id) return;
+      const key = [node.id, targetNode.id].sort().join('--');
+      if (drawnEdges.has(key)) return;
+      drawnEdges.add(key);
+      const sp = getNodePos(node.id);
+      const tp = getNodePos(targetNode.id);
+      const mx = (sp.x + tp.x) / 2;
+      const my = (sp.y + tp.y) / 2;
+      const dx = tp.x - sp.x;
+      const dy = tp.y - sp.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const cx = mx - (dy / len) * 40;
+      const cy = my + (dx / len) * 40;
+      edgeG.appendChild(el('path', {
+        class: 'edge',
+        stroke: blendColors(node.color, targetNode.color),
+        id: `edge-${key}`,
+        d: `M ${sp.x} ${sp.y} Q ${cx} ${cy} ${tp.x} ${tp.y}`,
+      }));
+    });
+  });
+}
+
+// ── REFLOW: re-run the force layout with current links, keeping positions ───
+// Called after a cable or light-path connection is added/removed so the graph
+// settles into an updated layout right away (nodes pulled together by new links).
+// Build the D3 link list from current cables + lightNext (shared by build & reflow)
+function computeLinks() {
+  const linkSet = new Set();
+  const links = [];
+  NODES.forEach(node => {
+    (node.cables || []).forEach(cable => {
+      if (!cable.to) return;
+      const target = NODES.find(n =>
+        n.id === cable.to ||
+        n.label.replace('\n',' ').toLowerCase() === cable.to.toLowerCase()
+      );
+      if (!target || target.id === node.id) return;
+      const key = [node.id, target.id].sort().join('--');
+      if (linkSet.has(key)) return;
+      linkSet.add(key);
+      links.push({ source: node.id, target: target.id });
+    });
+  });
+  NODES.forEach(node => {
+    (node.lightNext || []).forEach(cid => {
+      const key = `lp--${node.id}--${cid}`;
+      if (linkSet.has(key)) return;
+      linkSet.add(key);
+      if (NODES.find(n => n.id === cid)) links.push({ source: node.id, target: cid, isLight: true });
+    });
+  });
+  return links;
+}
+
+// In-place reflow: updates the live simulation's links and reheats it, WITHOUT
+// tearing down and rebuilding the SVG. This avoids the one-frame flicker that a
+// full buildNetwork() rebuild causes - existing node/edge elements stay in the
+// DOM and the tick handler animates them smoothly into the new layout.
+function reflowNetwork() {
+  // If for some reason there's no live simulation, fall back to a full rebuild.
+  if (!_simulation) { buildNetwork(true); return; }
+
+  // 1. Sync cable edge SVG elements: add any new edges, remove stale ones.
+  const edgeG = document.getElementById('edges');
+  if (edgeG) {
+    const wanted = new Set();
+    NODES.forEach(node => {
+      (node.cables || []).forEach(cable => {
+        if (!cable.to) return;
+        const target = NODES.find(n =>
+          n.id === cable.to ||
+          n.label.replace('\n',' ').toLowerCase() === cable.to.toLowerCase()
+        );
+        if (!target || target.id === node.id) return;
+        const key = [node.id, target.id].sort().join('--');
+        if (wanted.has(key)) return;
+        wanted.add(key);
+        if (!document.getElementById(`edge-${key}`)) {
+          edgeG.appendChild(el('path', {
+            class: 'edge',
+            stroke: blendColors(node.color, target.color),
+            id: `edge-${key}`,
+          }));
+        }
+      });
+    });
+    // Remove edge elements that no longer correspond to a cable
+    Array.from(edgeG.querySelectorAll('.edge')).forEach(e => {
+      const key = e.id.replace(/^edge-/, '');
+      if (!wanted.has(key)) e.remove();
+    });
+  }
+
+  // 2. Swap in the new link set on the live simulation's link force.
+  const linkForce = _simulation.force('link');
+  if (linkForce) linkForce.links(computeLinks());
+
+  // 3. Reheat: a gentle alpha bump makes the existing tick handler animate the
+  //    nodes into their new positions over real frames (no DOM teardown).
+  _simulation.alpha(0.4).alphaDecay(0.045).restart();
+  if (activeNode) refreshPathHighlight();
+}
+
+// ── SVG HELPERS ────────────────────────────────────────────────────────────
+const svg = document.getElementById('network');
+const NS = 'http://www.w3.org/2000/svg';
+
+function el(tag, attrs={}) {
+  const e = document.createElementNS(NS, tag);
+  Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v));
+  return e;
+}
+
+// ── BUILD NETWORK ──────────────────────────────────────────────────────────
+function buildNetwork(animate = false) {
+  // Stop any running simulation before rebuilding - prevents old tick handlers
+  // from fighting the new simulation over the same NODES objects
+  if (_simulation) { _simulation.stop(); _simulation = null; }
+
+  svg.innerHTML = '';
+
+  const node_size = { width: 60, height: 42 };
+
+  // Defs
+  const defs = el('defs');
+  const lightMarker = el('marker', {
+    id: 'light-arrow', markerWidth: 9, markerHeight: 6,
+    refX: 8, refY: 3, orient: 'auto',
+  });
+  lightMarker.appendChild(el('path', { d: 'M0,0 L0,6 L9,3 z', fill: '#ffffff', opacity: '1' }));
+  defs.appendChild(lightMarker);
+  svg.appendChild(defs);
+
+  const W = svg.clientWidth  || 1000;
+  const H = svg.clientHeight || 620;
+
+  const g = el('g', { id: 'main-g' });
+  svg.appendChild(g);
+
+  const edgeG  = el('g', { id: 'edges' });
+  const lightG = el('g', { id: 'light-edges' });
+  const nodeG  = el('g', { id: 'nodes' });
+  g.appendChild(edgeG);
+  g.appendChild(lightG);
+  g.appendChild(nodeG);
+
+  // ── Build D3 link list from cables and lightNext (shared helper) ──
+  const d3Links = computeLinks();
+
+  // Only initialise position for nodes that don't already have one.
+  // Existing nodes keep their saved x/y so buildNetwork() rebuilds in place.
+  NODES.forEach((node, i) => {
+    if (node.x == null || node.y == null) {
+      node.x = W / 2 + Math.cos(i / NODES.length * 2 * Math.PI) * 200;
+      node.y = H / 2 + Math.sin(i / NODES.length * 2 * Math.PI) * 200;
+    }
+  });
+
+  _simulation = d3.forceSimulation(NODES)
+    .force('link', d3.forceLink(d3Links).id(d => d.id).distance(160).strength(0.4))
+    .force('charge', d3.forceManyBody().strength(-800))
+    .force('center', d3.forceCenter(W / 2, H / 2))
+    .force('collision', d3.forceCollide().radius(55))
+    .force('x', d3.forceX(W / 2).strength(0.03))
+    .force('y', d3.forceY(H / 2).strength(0.03));
+  const simulation = _simulation;
+
+  simulation.on('end', () => {
+    // Positions are already on n.x/n.y from D3 ticking - nothing extra needed.
+    // The drag-end handler and saveData() both read from n.x/n.y directly.
+  });
+
+  if (animate) {
+    // Smooth mode: don't pre-settle. Start the simulation hot from the current
+    // node positions so the tick handler animates the transition over real
+    // frames. A moderate alpha gives a gentle glide rather than a big jump.
+    simulation.alpha(0.5).alphaDecay(0.04).restart();
+  } else {
+    // Instant mode (initial load): settle silently first so the graph appears
+    // already laid out, then keep a low-energy simulation running for drag.
+    simulation.stop();
+    for (let i = 0; i < 300; i++) simulation.tick();
+    simulation.restart();
+  }
+
+  // ── Draw cable edge SVG elements ──
+  const drawnEdges = new Set();
+  NODES.forEach(node => {
+    (node.cables || []).forEach(cable => {
+      if (!cable.to) return;
+      const targetNode = NODES.find(n =>
+        n.id === cable.to ||
+        n.label.replace('\n',' ').toLowerCase() === cable.to.toLowerCase()
+      );
+      if (!targetNode || targetNode.id === node.id) return;
+      const key = [node.id, targetNode.id].sort().join('--');
+      if (drawnEdges.has(key)) return;
+      drawnEdges.add(key);
+      edgeG.appendChild(el('path', {
+        class: 'edge',
+        stroke: blendColors(node.color, targetNode.color),
+        id: `edge-${key}`,
+      }));
+    });
+  });
+
+  // ── Draw node SVG elements ──
+  NODES.forEach(node => {
+    const ng = el('g', { class: 'node-group', id: `node-${node.id}` });
+
+    ng.appendChild(el('rect', {
+      class: 'node-rect-main',
+      x: -node_size.width / 2, y: -node_size.height / 2,
+      width: node_size.width, height: node_size.height,
+      rx: 4,
+      fill: `${node.color}18`,
+      stroke: node.color,
+      'stroke-width': '1.5',
+    }));
+    ng.appendChild(el('rect', {
+      x: -node_size.width / 2, y: -node_size.height / 2,
+      width: node_size.width, height: node_size.height,
+      rx: 4, fill: node.color, opacity: '0.07',
+    }));
+    ng.appendChild(el('rect', {
+      class: 'node-ring',
+      x: -node_size.width / 1.55, y: -node_size.height / 1.55,
+      width: (node_size.width + 4) * 1.2, height: (node_size.height + 4) * 1.2,
+      rx: 4, stroke: node.color,
+    }));
+
+    const fo = el('foreignObject', {
+      x: -node_size.width / 2,
+      y: -node_size.height / 2,
+      width: node_size.width,
+      height: node_size.height,
+    });
+    const fdiv = document.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+    fdiv.style.cssText = [
+      'width:100%', 'height:100%',
+      'display:flex', 'flex-direction:column',
+      'align-items:center', 'justify-content:center',
+      'overflow:hidden', 'padding:3px 4px', 'box-sizing:border-box',
+      'pointer-events:none',
+    ].join(';');
+
+    const labelDiv = document.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+    labelDiv.style.cssText = [
+      `font-family:'Space Mono',monospace`,
+      'font-size:7px',
+      `color:${node.color}`,
+      'text-align:center',
+      'letter-spacing:0.03em',
+      'line-height:1.35',
+      'word-break:break-word',
+      'overflow-wrap:anywhere',
+      'width:100%',
+    ].join(';');
+    // Honour explicit \n line breaks from the data
+    node.label.split('\n').forEach((part, i, arr) => {
+      labelDiv.appendChild(document.createTextNode(part));
+      if (i < arr.length - 1) labelDiv.appendChild(document.createElementNS('http://www.w3.org/1999/xhtml', 'br'));
+    });
+    fdiv.appendChild(labelDiv);
+
+    if (node.sublabel) {
+      const subDiv = document.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+      subDiv.style.cssText = [
+        `font-family:'DM Sans',sans-serif`,
+        'font-size:6px',
+        'color:#64748b',
+        'text-align:center',
+        'margin-top:2px',
+        'line-height:1.3',
+        'word-break:break-word',
+        'overflow-wrap:anywhere',
+        'width:100%',
+      ].join(';');
+      subDiv.textContent = node.sublabel;
+      fdiv.appendChild(subDiv);
+    }
+
+    fo.appendChild(fdiv);
+    ng.appendChild(fo);
+
+    // D3 drag
+    const drag = d3.drag()
+      .on('start', (event) => {
+        if (!event.active) simulation.alphaTarget(0.3).restart();
+        node.fx = node.x; node.fy = node.y;
+      })
+      .on('drag', (event) => {
+        node.fx = event.x; node.fy = event.y;
+      })
+      .on('end', (event) => {
+        if (!event.active) simulation.alphaTarget(0);
+        // Persist final position so buildNetwork() rebuilds in place
+        node.x = node.fx; node.y = node.fy;
+        node.fx = null; node.fy = null;
+      });
+    d3.select(ng).call(drag);
+
+    ng.addEventListener('click', (e) => {
+      if (e.defaultPrevented) return;
+      openPanel(node.id);
+    });
+    nodeG.appendChild(ng);
+  });
+
+  // ── Tick: update positions each simulation step ──
+  // Update cable edges
+  const tickDrawn = new Set();
+  simulation.on('tick', () => {
+    tickDrawn.clear();
+    NODES.forEach(node => {
+      (node.cables || []).forEach(cable => {
+        if (!cable.to) return;
+        const targetNode = NODES.find(n =>
+          n.id === cable.to ||
+          n.label.replace('\n',' ').toLowerCase() === cable.to.toLowerCase()
+        );
+        if (!targetNode || targetNode.id === node.id) return;
+        const key = [node.id, targetNode.id].sort().join('--');
+        if (tickDrawn.has(key)) return;
+        tickDrawn.add(key);
+        const e = document.getElementById(`edge-${key}`);
+        if (e) {
+
+          const sx = node.x;
+          const sy = node.y;
+
+          const tx = targetNode.x;
+          const ty = targetNode.y;
+
+          const mx = (sx + tx) / 2;
+          const my = (sy + ty) / 2;
+
+          const dx = tx - sx;
+          const dy = ty - sy;
+
+          const len = Math.hypot(dx, dy) || 1;
+
+          const curve = 40;
+
+          const cx = mx - (dy / len) * curve;
+          const cy = my + (dx / len) * curve;
+
+          e.setAttribute(
+            'd',
+            `M ${sx} ${sy} Q ${cx} ${cy} ${tx} ${ty}`
+          );
+
+        }
+      });
+      // Update node position
+      const ng = document.getElementById(`node-${node.id}`);
+      if (ng) ng.setAttribute('transform', `translate(${node.x},${node.y})`);
+    });
+    drawLightPaths();
+  });
+
+  buildLegend();
+  applyTransform();
+  setupPan();
+  if (activeNode) refreshPathHighlight(); else drawLightPaths();
+}
+
+// ── LIGHT PATH HIGHLIGHT ───────────────────────────────────────────────────
+// A node marked as a PATH START (node.pathColor set, from the node panel:
+// Light Path -> "Path start") defines one highlighted path in its own colour.
+// Clicking a node highlights, for every path start whose light reaches that
+// node, the route from the start to the node and onward from it. Edges shared by several paths are drawn as parallel lines (up
+// to 3 paths) or as an alternating colour stripe (4+ paths).
+const PATH_PALETTE = [
+  '#22d3ee', '#f472b6', '#facc15', '#a3e635', '#c084fc',
+  '#fb923c', '#60a5fa', '#f87171', '#2dd4bf', '#e5e7eb',
+];
+let _pathHL = null; // { focus, edges: Map('u>v' -> [colours]), nodes: Set, hits: [{source, color}] }
+
+function lightAdjacency() {
+  const ids = new Set(NODES.map(n => n.id));
+  const fwd = new Map(), rev = new Map();
+  NODES.forEach(n => {
+    (n.lightNext || []).forEach(t => {
+      if (!ids.has(t) || t === n.id) return;
+      if (!fwd.has(n.id)) fwd.set(n.id, []);
+      fwd.get(n.id).push(t);
+      if (!rev.has(t)) rev.set(t, []);
+      rev.get(t).push(n.id);
+    });
+  });
+  return { fwd, rev };
+}
+
+function reachable(start, adj) {
+  const seen = new Set([start]);
+  const queue = [start];
+  while (queue.length) {
+    const cur = queue.shift();
+    (adj.get(cur) || []).forEach(nx => { if (!seen.has(nx)) { seen.add(nx); queue.push(nx); } });
+  }
+  return seen; // includes start
+}
+
+// Nodes the user marked as path starts, sorted by label
+function getPathStarts() {
+  return NODES.filter(n => n.pathColor).sort((a, b) => a.label.localeCompare(b.label));
+}
+
+// First palette colour not yet used by another path start
+function nextPathColor() {
+  const used = new Set(NODES.map(n => (n.pathColor || '').toLowerCase()));
+  return PATH_PALETTE.find(c => !used.has(c.toLowerCase())) || PATH_PALETTE[NODES.length % PATH_PALETTE.length];
+}
+
+function computePathHighlight(nodeId) {
+  const adj = lightAdjacency();
+  const { fwd, rev } = adj;
+  const anc  = reachable(nodeId, rev); // nodes whose light can reach nodeId (+ itself)
+  const desc = reachable(nodeId, fwd); // nodes reached from nodeId (+ itself)
+  const edges = new Map();
+  const nodes = new Set();
+  const hits  = [];
+
+  getPathStarts().forEach(src => {
+    const reach = reachable(src.id, fwd);
+    if (!reach.has(nodeId)) return;
+    const color = src.pathColor;
+    let used = false;
+    fwd.forEach((targets, u) => {
+      if (!reach.has(u)) return;
+      targets.forEach(v => {
+        // u -> v lies on this source's route into nodeId, or continues out of it
+        if (!(anc.has(v) || desc.has(u))) return;
+        const key = u + '>' + v;
+        if (!edges.has(key)) edges.set(key, []);
+        edges.get(key).push(color);
+        nodes.add(u); nodes.add(v);
+        used = true;
+      });
+    });
+    if (used) hits.push({ source: src, color });
+  });
+
+  return hits.length ? { focus: nodeId, edges, nodes, hits } : null;
+}
+
+function setPathHighlight(nodeId) {
+  _pathHL = nodeId ? computePathHighlight(nodeId) : null;
+  applyPathNodeDimming();
+  drawLightPaths();
+  renderPathLegend();
+  renderPanelPathChips();
+}
+
+function clearPathHighlight() { setPathHighlight(null); }
+
+// Recompute after the light path itself changed (or the graph was rebuilt)
+function refreshPathHighlight() { setPathHighlight(activeNode); }
+
+function applyPathNodeDimming() {
+  const keep = new Set(_pathHL ? _pathHL.nodes : []);
+  if (_pathHL && activeNode) {
+    keep.add(activeNode);
+    // Cable neighbours of the selected node stay visible too
+    const self = NODES.find(n => n.id === activeNode);
+    (self?.cables || []).forEach(c => { const t = NODES.find(n => n.id === c.to); if (t) keep.add(t.id); });
+    NODES.forEach(o => (o.cables || []).forEach(c => { if (c.to === activeNode) keep.add(o.id); }));
+  }
+  document.querySelectorAll('#nodes .node-group').forEach(g => {
+    const id = g.id.replace(/^node-/, '');
+    g.classList.toggle('path-dim', !!_pathHL && !keep.has(id));
+  });
+}
+
+function renderPathLegend() {
+  const box = document.getElementById('path-legend');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!_pathHL) { box.classList.add('hidden'); return; }
+  const focus = NODES.find(n => n.id === _pathHL.focus);
+  const title = document.createElement('div');
+  title.className = 'path-legend-title';
+  title.textContent = 'Light paths through ' + (focus ? focus.label.replace('\n', ' ') : '');
+  box.appendChild(title);
+  const fit = document.createElement('button');
+  fit.className = 'path-fit-btn';
+  fit.textContent = '⤢ Fit path';
+  fit.title = 'Zoom the map to show the whole highlighted path';
+  fit.addEventListener('click', fitPathToView);
+  title.appendChild(fit);
+  _pathHL.hits.forEach(h => {
+    const item = document.createElement('div');
+    item.className = 'path-legend-item';
+    item.title = 'Open ' + h.source.label.replace('\n', ' ');
+    const sw = document.createElement('span');
+    sw.className = 'path-legend-swatch';
+    sw.style.background = h.color;
+    const lbl = document.createElement('span');
+    lbl.textContent = h.source.label.replace('\n', ' ');
+    item.appendChild(sw);
+    item.appendChild(lbl);
+    if (h.source.sublabel) {
+      const sub = document.createElement('span');
+      sub.className = 'path-legend-sub';
+      sub.textContent = h.source.sublabel;
+      item.appendChild(sub);
+    }
+    item.addEventListener('click', () => openPanel(h.source.id));
+    box.appendChild(item);
+  });
+  box.classList.remove('hidden');
+}
+
+// "Paths" row inside the Light Path section of the open node panel
+function renderPanelPathChips() {
+  const row = document.getElementById('panel-path-chips');
+  if (!row) return;
+  row.innerHTML = '';
+  if (!_pathHL) {
+    const empty = document.createElement('span');
+    empty.style.cssText = 'font-size:11px;color:var(--text-dim);font-style:italic;';
+    empty.textContent = getPathStarts().length
+      ? 'Not on any highlighted path'
+      : 'No path starts defined yet - tick "Path start" on a light source';
+    row.appendChild(empty);
+    return;
+  }
+  _pathHL.hits.forEach(h => {
+    const chip = document.createElement('span');
+    chip.className = 'path-chip';
+    chip.style.borderColor = h.color;
+    chip.style.color = h.color;
+    chip.title = 'Open ' + h.source.label.replace('\n', ' ');
+    const sw = document.createElement('span');
+    sw.className = 'path-chip-swatch';
+    sw.style.background = h.color;
+    chip.appendChild(sw);
+    chip.appendChild(document.createTextNode(
+      h.source.label.replace('\n', ' ') + (h.source.sublabel ? ' · ' + h.source.sublabel : '')
+    ));
+    chip.addEventListener('click', () => openPanel(h.source.id));
+    row.appendChild(chip);
+  });
+}
+
+// One arrowhead marker per colour, created on demand
+function arrowMarkerId(color) {
+  const id = 'light-arrow-' + color.replace(/[^a-z0-9]/gi, '');
+  if (!document.getElementById(id)) {
+    let defs = svg.querySelector('defs');
+    if (!defs) { defs = el('defs'); svg.insertBefore(defs, svg.firstChild); }
+    const m = el('marker', { id, markerWidth: 9, markerHeight: 6, refX: 8, refY: 3, orient: 'auto' });
+    m.appendChild(el('path', { d: 'M0,0 L0,6 L9,3 z', fill: color }));
+    defs.appendChild(m);
+  }
+  return id;
+}
+
+function drawLightPaths() {
+  const lightG = document.getElementById('light-edges');
+  if (!lightG) return;
+  lightG.innerHTML = '';
+  const byId = new Map(NODES.map(n => [n.id, n]));
+
+  NODES.forEach(node => {
+    (node.lightNext || []).forEach(targetId => {
+      const target = byId.get(targetId);
+      if (!target || node.x == null || target.x == null) return;
+      const dx = target.x - node.x;
+      const dy = target.y - node.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist === 0) return;
+
+      const ux = dx / dist, uy = dy / dist;
+      const px = -uy, py = ux; // perpendicular, to the right of the travel direction
+      const startOffset = 23, endOffset = 25;
+      const x1 = node.x   + ux * startOffset;
+      const y1 = node.y   + uy * startOffset;
+      const x2 = target.x - ux * endOffset;
+      const y2 = target.y - uy * endOffset;
+
+      // Two-way links (e.g. objective <-> sample) are pulled apart so both arrows show
+      const base = (target.lightNext || []).includes(node.id) ? 4 : 0;
+      const line = (off, attrs) => lightG.appendChild(el('line', Object.assign({
+        x1: x1 + px * off, y1: y1 + py * off,
+        x2: x2 + px * off, y2: y2 + py * off,
+      }, attrs)));
+
+      const colours = _pathHL ? _pathHL.edges.get(node.id + '>' + targetId) : null;
+
+      if (!_pathHL) {
+        line(base, { stroke: '#ffffff', 'stroke-width': '2.5', opacity: '0.9', 'marker-end': 'url(#light-arrow)' });
+      } else if (!colours) {
+        line(base, { stroke: '#ffffff', 'stroke-width': '1.5', opacity: '0.1', 'marker-end': 'url(#light-arrow)' });
+      } else if (colours.length <= 3) {
+        colours.forEach((c, i) => {
+          const off = base + (i - (colours.length - 1) / 2) * 3.4;
+          line(off, { stroke: c, 'stroke-width': '2.6', opacity: '1', 'marker-end': `url(#${arrowMarkerId(c)})` });
+        });
+      } else {
+        const dash = 7;
+        colours.forEach((c, i) => {
+          line(base, {
+            stroke: c, 'stroke-width': '3.4', opacity: '1',
+            'stroke-dasharray': `${dash} ${dash * (colours.length - 1)}`,
+            'stroke-dashoffset': String(-i * dash),
+            'marker-end': i === 0 ? `url(#${arrowMarkerId(c)})` : '',
+          });
+        });
+      }
+    });
+  });
+}
+
+// Zoom/pan so every node on the highlighted path is visible
+function fitPathToView() {
+  if (!_pathHL) return;
+  const pts = NODES.filter(n => _pathHL.nodes.has(n.id) && n.x != null);
+  if (!pts.length) return;
+  const xs = pts.map(n => n.x), ys = pts.map(n => n.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  // Visible area in viewBox units (viewBox 1000x620, preserveAspectRatio "meet")
+  const vb = svg.viewBox.baseVal;
+  const rect = svg.getBoundingClientRect();
+  const k = Math.min(rect.width / vb.width, rect.height / vb.height) || 1;
+  const visW = rect.width / k, visH = rect.height / k;
+  const pad = 120;
+  scale = Math.min(visW / (maxX - minX + pad * 2), visH / (maxY - minY + pad * 2), 1.6);
+  scale = Math.max(scale, 0.05);
+  panX = vb.width  / 2 - ((minX + maxX) / 2) * scale;
+  panY = vb.height / 2 - ((minY + maxY) / 2) * scale;
+  applyTransform();
+}
+
+// "Path start" row in the node panel: tick to make this node start a
+// highlighted path, and pick the path's colour.
+function buildPathStartRow(node) {
+  const row = document.createElement('div');
+  row.className = 'field-row';
+  row.style.marginTop = '10px';
+  const lbl = document.createElement('div');
+  lbl.className = 'field-label';
+  lbl.textContent = 'PATH START (highlight the light leaving this node as its own path)';
+  row.appendChild(lbl);
+
+  const line = document.createElement('div');
+  line.className = 'path-start-line';
+  const tick = document.createElement('label');
+  tick.className = 'path-start-toggle';
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.checked = !!node.pathColor;
+  tick.appendChild(cb);
+  tick.appendChild(document.createTextNode('Path start'));
+  const colour = document.createElement('input');
+  colour.type = 'color';
+  colour.className = 'path-start-color';
+  colour.value = node.pathColor || nextPathColor();
+  colour.disabled = !node.pathColor;
+  colour.title = 'Colour of this path';
+  const hint = document.createElement('span');
+  hint.className = 'path-start-hint';
+  hint.textContent = 'Use it for the main light sources (e.g. lasers), not for incidental light.';
+
+  cb.addEventListener('change', () => {
+    if (cb.checked) node.pathColor = colour.value || nextPathColor();
+    else delete node.pathColor;
+    colour.disabled = !cb.checked;
+    markDirty();
+    refreshPathHighlight();
+  });
+  colour.addEventListener('change', () => {
+    if (!cb.checked) return;
+    node.pathColor = colour.value;
+    markDirty();
+    refreshPathHighlight();
+  });
+
+  line.appendChild(tick);
+  line.appendChild(colour);
+  line.appendChild(hint);
+  row.appendChild(line);
+  return row;
+}
+
+// ── UTILS ──────────────────────────────────────────────────────────────────
+function blendColors(c1, c2) {
+  const r1 = parseInt(c1.slice(1,3),16), g1 = parseInt(c1.slice(3,5),16), b1 = parseInt(c1.slice(5,7),16);
+  const r2 = parseInt(c2.slice(1,3),16), g2 = parseInt(c2.slice(3,5),16), b2 = parseInt(c2.slice(5,7),16);
+  return `#${Math.round((r1+r2)/2).toString(16).padStart(2,'0')}${Math.round((g1+g2)/2).toString(16).padStart(2,'0')}${Math.round((b1+b2)/2).toString(16).padStart(2,'0')}`;
+}
+
+function buildLegend() {
+  const leg = document.getElementById('legend');
+  leg.innerHTML = '';
+
+  COLOR_CATEGORIES.forEach(cat => {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.innerHTML = `<div class="legend-dot" style="background:${cat.color}"></div>${cat.label}`;
+    leg.appendChild(item);
+  });
+
+  // Light path indicator
+  const lp = document.createElement('div');
+  lp.className = 'legend-item';
+  lp.style.marginTop = '6px';
+  lp.innerHTML = `<div class="legend-line"></div>Light path`;
+  leg.appendChild(lp);
+
+  // Cable indicator
+  const cl = document.createElement('div');
+  cl.className = 'legend-item';
+  cl.innerHTML = `<div style="width:18px;height:2px;border-top:2px dashed #64748b;flex-shrink:0"></div>Cable connection`;
+  leg.appendChild(cl);
+
+  // All Nodes button
+  const anBtn = document.createElement('button');
+  anBtn.className = 'all-nodes-btn';
+  anBtn.textContent = '⊞ All components';
+  anBtn.addEventListener('click', toggleAllNodes);
+  leg.appendChild(anBtn);
+
+  const addBtn = document.createElement('button');
+  addBtn.className = 'add-node-btn';
+  addBtn.textContent = '+ Add Node';
+  addBtn.addEventListener('click', openAddNodeModal);
+  leg.appendChild(addBtn);
+}
+
+// ── ALL NODES PANEL ───────────────────────────────────────────────────────
+
+let _allNodesJustOpened = false;
+function toggleAllNodes() {
+  const panel = document.getElementById('all-nodes-panel');
+  if (panel.classList.contains('hidden')) {
+    renderAllNodes();
+    panel.classList.remove('hidden');
+    const searchEl = document.getElementById('all-nodes-search');
+    if (searchEl) { searchEl.value = ''; searchEl.focus(); }
+    _allNodesJustOpened = true;
+    setTimeout(() => { _allNodesJustOpened = false; }, 50);
+  } else {
+    panel.classList.add('hidden');
+  }
+}
+
+function closeAllNodes() {
+  document.getElementById('all-nodes-panel').classList.add('hidden');
+}
+
+function filterAllNodes(query) {
+  const q = query.trim().toLowerCase();
+  const body = document.getElementById('all-nodes-body');
+  body.querySelectorAll('.all-nodes-category').forEach(section => {
+    let anyVisible = false;
+    section.querySelectorAll('.all-nodes-chip').forEach(chip => {
+      const match = !q || chip.textContent.toLowerCase().includes(q);
+      chip.style.display = match ? '' : 'none';
+      if (match) anyVisible = true;
+    });
+    section.style.display = anyVisible ? '' : 'none';
+  });
+}
+
+function renderAllNodes() {
+  const body = document.getElementById('all-nodes-body');
+  body.innerHTML = '';
+
+  // Group nodes by colour category, then sort alphabetically within each group
+  COLOR_CATEGORIES.forEach(cat => {
+    const catNodes = NODES
+      .filter(n => n.color === cat.color)
+      .sort((a, b) => a.label.replace('\n',' ').localeCompare(b.label.replace('\n',' ')));
+
+    if (!catNodes.length) return;
+
+    const section = document.createElement('div');
+    section.className = 'all-nodes-category';
+
+    const catLabel = document.createElement('div');
+    catLabel.className = 'all-nodes-cat-label';
+    catLabel.style.cssText = `color:${cat.color};`;
+    catLabel.innerHTML = `<span style="width:8px;height:8px;border-radius:2px;background:${cat.color};flex-shrink:0;display:inline-block;"></span>${cat.label}`;
+    section.appendChild(catLabel);
+
+    const chips = document.createElement('div');
+    chips.className = 'all-nodes-chips';
+
+    catNodes.forEach(node => {
+      const chip = document.createElement('span');
+      chip.className = 'all-nodes-chip';
+      chip.textContent = node.label.replace('\n', ' ');
+      chip.style.borderColor = node.color;
+      chip.style.color = node.color;
+      chip.title = 'Click to open node · click and drag to copy name';
+      chip.addEventListener('click', () => {
+        closeAllNodes();
+        openPanel(node.id);
+      });
+      chips.appendChild(chip);
+    });
+
+    section.appendChild(chips);
+    body.appendChild(section);
+  });
+
+  // Nodes with no matching category at the end
+  const uncategorised = NODES.filter(n => !COLOR_CATEGORIES.find(c => c.color === n.color))
+    .sort((a, b) => a.label.replace('\n',' ').localeCompare(b.label.replace('\n',' ')));
+
+  if (uncategorised.length) {
+    const section = document.createElement('div');
+    section.className = 'all-nodes-category';
+    const catLabel = document.createElement('div');
+    catLabel.className = 'all-nodes-cat-label';
+    catLabel.textContent = 'Other';
+    section.appendChild(catLabel);
+    const chips = document.createElement('div');
+    chips.className = 'all-nodes-chips';
+    uncategorised.forEach(node => {
+      const chip = document.createElement('span');
+      chip.className = 'all-nodes-chip';
+      chip.textContent = node.label.replace('\n', ' ');
+      chip.style.borderColor = 'var(--text-dim)';
+      chip.style.color = 'var(--text-dim)';
+      chip.addEventListener('click', () => { closeAllNodes(); openPanel(node.id); });
+      chips.appendChild(chip);
+    });
+    section.appendChild(chips);
+    body.appendChild(section);
+  }
+}
+
+// Close panel when clicking outside
+document.addEventListener('click', (e) => {
+  if (_allNodesJustOpened) return;
+  const panel = document.getElementById('all-nodes-panel');
+  if (!panel || panel.classList.contains('hidden')) return;
+  if (!panel.contains(e.target) && !e.target.closest('.all-nodes-btn')) {
+    panel.classList.add('hidden');
+  }
+});
+
+// ── NODE AUTOCOMPLETE ──────────────────────────────────────────────────────
+function makeAutoComplete(placeholder, excludeId, onSelect) {
+  const wrap = document.createElement('div');
+  wrap.className = 'ac-wrap';
+
+  const inp = document.createElement('input');
+  inp.className = 'ac-input';
+  inp.type = 'text';
+  inp.placeholder = placeholder;
+  inp.spellcheck = false;
+  inp.autocomplete = 'off';
+  wrap.appendChild(inp);
+
+  let dropdown = null;
+  let activeIdx = -1;
+
+  function removeDropdown() {
+    if (dropdown) { dropdown.remove(); dropdown = null; }
+    activeIdx = -1;
+  }
+
+  function showDropdown(query) {
+    removeDropdown();
+    const q = query.toLowerCase();
+    const matches = NODES.filter(n =>
+      n.id !== excludeId && (
+        n.label.replace('\n',' ').toLowerCase().includes(q) ||
+        (n.sublabel||'').toLowerCase().includes(q)
+      )
+    );
+    if (!matches.length) return;
+
+    dropdown = document.createElement('div');
+    dropdown.className = 'ac-dropdown';
+    const rect = inp.getBoundingClientRect();
+    dropdown.style.top   = (rect.bottom + 4) + 'px';
+    dropdown.style.left  = rect.left + 'px';
+    dropdown.style.width = Math.max(rect.width, 200) + 'px';
+    document.body.appendChild(dropdown);
+
+    matches.forEach((n, i) => {
+      const opt = document.createElement('div');
+      opt.className = 'ac-option';
+      const dot = document.createElement('div');
+      dot.className = 'ac-dot';
+      dot.style.background = n.color;
+      const lbl = document.createElement('span');
+      lbl.textContent = n.label.replace('\n',' ');
+      opt.appendChild(dot);
+      opt.appendChild(lbl);
+      opt.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        onSelect(n);
+        inp.value = '';
+        removeDropdown();
+      });
+      opt.addEventListener('mouseover', () => {
+        activeIdx = i;
+        dropdown.querySelectorAll('.ac-option').forEach((o,j) => o.classList.toggle('active', j===i));
+      });
+      dropdown.appendChild(opt);
+    });
+  }
+
+  inp.addEventListener('input', () => showDropdown(inp.value));
+  inp.addEventListener('focus', () => { if (inp.value) showDropdown(inp.value); });
+  inp.addEventListener('keydown', (e) => {
+    if (!dropdown) return;
+    const opts = dropdown.querySelectorAll('.ac-option');
+    if (e.key === 'ArrowDown') { e.preventDefault(); activeIdx = Math.min(activeIdx+1, opts.length-1); opts.forEach((o,j) => o.classList.toggle('active', j===activeIdx)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); activeIdx = Math.max(activeIdx-1, 0); opts.forEach((o,j) => o.classList.toggle('active', j===activeIdx)); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (activeIdx >= 0 && opts[activeIdx]) opts[activeIdx].dispatchEvent(new MouseEvent('mousedown')); }
+    else if (e.key === 'Escape') removeDropdown();
+  });
+  inp.addEventListener('blur', () => setTimeout(removeDropdown, 150));
+
+  return { wrap, inp };
+}
+
+// ── PANEL ──────────────────────────────────────────────────────────────────
+function openPanel(nodeId) {
+  const node = NODES.find(n => n.id === nodeId);
+  if (!node) return;
+
+  if (activeNode) {
+    document.getElementById(`node-${activeNode}`)?.classList.remove('active');
+    highlightEdges(activeNode, false);
+  }
+  activeNode = nodeId;
+  document.getElementById(`node-${nodeId}`)?.classList.add('active');
+  highlightEdges(nodeId, true);
+
+  document.getElementById('panel-tag').textContent   = node.sublabel.toUpperCase();
+  document.getElementById('panel-tag').style.color   = node.color;
+  document.getElementById('panel-title').textContent = node.label.replace('\n', ' ');
+  document.getElementById('panel-title').style.color = node.color;
+  document.documentElement.style.setProperty('--accent', node.color);
+
+  const body = document.getElementById('panel-body');
+  body.innerHTML = '';
+
+  // System Details 
+  const fsec = document.createElement('div');
+  fsec.className = 'section';
+  fsec.innerHTML = `<div class="section-label">System Details</div>`;
+  const fcont = document.createElement('div');
+  fcont.className = 'section-content';
+
+  node.fields.forEach(f => {
+    const row = document.createElement('div');
+    row.className = 'field-row';
+    const lbl = document.createElement('div');
+    lbl.className = 'field-label';
+    lbl.textContent = f.label.toUpperCase();
+    row.appendChild(lbl);
+
+    const isTextarea = true;
+    if (isTextarea) {
+      const ta = document.createElement('textarea');
+      ta.className = 'field-textarea';
+      ta.value = f.value || '';
+      ta.placeholder = 'Add notes...';
+      ta.addEventListener('input', () => { f.value = ta.value; markDirty('typing'); });
+      row.appendChild(ta);
+    } else {
+      const inp = document.createElement('input');
+      inp.className = 'field-input';
+      inp.type = 'text';
+      inp.value = f.value || '';
+      inp.placeholder = '-';
+      inp.addEventListener('input', () => { f.value = inp.value; markDirty('typing'); });
+      row.appendChild(inp);
+    }
+    fcont.appendChild(row);
+  });
+
+  fsec.appendChild(fcont);
+  body.appendChild(fsec);
+
+  // ── Cables ──
+  const csec = document.createElement('div');
+  csec.className = 'section';
+  csec.innerHTML = `<div class="section-label">Cable / Connection Map</div>`;
+  const ccont = document.createElement('div');
+  ccont.className = 'section-content';
+
+  // Helper: find a node by label or id
+  function findNodeByRef(ref) {
+    if (!ref) return null;
+    return NODES.find(n =>
+      n.id === ref ||
+      n.label.replace('\n',' ').toLowerCase() === ref.toLowerCase()
+    );
+  }
+
+  const tbl = document.createElement('table');
+  tbl.className = 'cable-table';
+  tbl.innerHTML = `<thead><tr><th class="col-to">CONNECTED TO</th><th class="col-id">CABLE ID</th><th class="col-signal">SIGNAL</th><th class="col-connector">CONNECTOR</th><th class="col-del"></th></tr></thead>`;
+  const tbody = document.createElement('tbody');
+  tbl.appendChild(tbody);
+
+  function makeCableTableRow(c, ownerNode, deleteCallback) {
+    const targetNode = c._displayNode; // the node shown in the chip (the "other" end)
+    const tr = document.createElement('tr');
+
+    // CONNECTED TO - chip
+    const tdTo = document.createElement('td');
+    tdTo.className = 'col-to';
+    const chip = document.createElement('div');
+    chip.className = 'cable-chip';
+    if (targetNode) {
+      const fullName = targetNode.label.replace('\n', ' ');
+      chip.textContent = fullName;
+      chip.style.borderColor = targetNode.color;
+      chip.style.color = targetNode.color;
+      chip.style.cursor = 'pointer';
+      chip.title = fullName + ' - click to open node';
+      chip.addEventListener('click', () => openPanel(targetNode.id));
+    } else {
+      chip.textContent = c.to || '?';
+      chip.title = c.to || '?';
+      chip.style.borderColor = 'var(--text-dim)';
+      chip.style.color = 'var(--text-dim)';
+    }
+    tdTo.appendChild(chip);
+    tr.appendChild(tdTo);
+
+    // CABLE ID - editable, writes back to source cable object
+    const tdId = document.createElement('td');
+    tdId.className = 'col-id';
+    tdId.contentEditable = 'true';
+    tdId.textContent = c.cableId || '';
+    tdId.addEventListener('input', () => { c.cableId = tdId.textContent; markDirty('typing'); });
+    tr.appendChild(tdId);
+
+    // SIGNAL - editable, writes back to source cable object
+    const tdSig = document.createElement('td');
+    tdSig.className = 'col-signal';
+    tdSig.contentEditable = 'true';
+    tdSig.textContent = c.signal || '';
+    tdSig.addEventListener('input', () => { c.signal = tdSig.textContent; markDirty('typing'); });
+    tr.appendChild(tdSig);
+
+    // CONNECTOR - editable, writes back to source cable object
+    const tdCon = document.createElement('td');
+    tdCon.className = 'col-connector';
+    tdCon.contentEditable = 'true';
+    tdCon.textContent = c.connector || '';
+    tdCon.addEventListener('input', () => { c.connector = tdCon.textContent; markDirty('typing'); });
+    tr.appendChild(tdCon);
+
+    // DELETE
+    const tdDel = document.createElement('td');
+    tdDel.className = 'col-del';
+    const delBtn = document.createElement('button');
+    delBtn.className = 'cable-del';
+    delBtn.textContent = '✕';
+    delBtn.title = 'Remove cable';
+    delBtn.addEventListener('click', deleteCallback);
+    tdDel.appendChild(delBtn);
+    tr.appendChild(tdDel);
+
+    return tr;
+  }
+
+  function renderCables() {
+    tbody.innerHTML = '';
+
+    // Own cables (this node owns them) - show the target as the chip
+    node.cables
+      .filter(c => c.to && c.to.trim() !== '')
+      .forEach((c) => {
+        const realIdx = node.cables.indexOf(c);
+        const targetNode = findNodeByRef(c.to);
+        c._displayNode = targetNode;
+        tbody.appendChild(makeCableTableRow(c, node, () => {
+          node.cables.splice(realIdx, 1);
+          renderCables();
+          markDirty();
+          reflowNetwork();
+        }));
+      });
+
+    // Cables owned by other nodes pointing here - show the owner as the chip, fully editable
+    NODES.forEach(other => {
+      if (other.id === node.id) return;
+      (other.cables || []).forEach((c, i) => {
+        const target = findNodeByRef(c.to);
+        if (!target || target.id !== node.id) return;
+        c._displayNode = other; // show the other node as the chip
+        tbody.appendChild(makeCableTableRow(c, other, () => {
+          other.cables.splice(i, 1);
+          renderCables();
+          markDirty();
+          reflowNetwork();
+        }));
+      });
+    });
+  }
+  renderCables();
+  ccont.appendChild(tbl);
+
+  // Add new cable - autocomplete search box
+  const cableAddWrap = document.createElement('div');
+  cableAddWrap.style.marginTop = '8px';
+  const { wrap: acWrap } = makeAutoComplete('+ Connect to node…', node.id, (selectedNode) => {
+    if (node.cables.some(c => findNodeByRef(c.to)?.id === selectedNode.id)) return;
+    node.cables.push({ to: selectedNode.id, signal: '', connector: '' });
+    renderCables();
+    markDirty();
+    reflowNetwork();
+  });
+  const acInp = acWrap.querySelector('.ac-input');
+  acInp.style.cssText = 'width:100%;background:none;border:1px dashed var(--border);border-radius:5px;padding:5px 10px;color:var(--text-dim);font-size:11px;font-family:DM Sans,sans-serif;';
+  acInp.addEventListener('focus', () => { acInp.style.borderColor = 'var(--accent)'; acInp.style.color = 'var(--text)'; });
+  acInp.addEventListener('blur',  () => { acInp.style.borderColor = 'var(--border)';  acInp.style.color = 'var(--text-dim)'; });
+  cableAddWrap.appendChild(acWrap);
+  ccont.appendChild(cableAddWrap);
+
+  csec.appendChild(ccont);
+  body.appendChild(csec);
+
+  // ── Light Path ──
+  const lpsec = document.createElement('div');
+  lpsec.className = 'section';
+  lpsec.innerHTML = `<div class="section-label">Light Path</div>`;
+  const lpcont = document.createElement('div');
+  lpcont.className = 'section-content';
+
+  // ── Helper: build a chip element ──
+  function makeChip(cn, onDelete, onNavigate) {
+    const wrap = document.createElement('div');
+    wrap.className = 'chip-wrap';
+
+    const chip = document.createElement('div');
+    chip.className = 'chip';
+    chip.style.borderColor = cn.color;
+    chip.style.color = cn.color;
+    chip.textContent = cn.label.replace('\n', ' ');
+    chip.style.cursor = 'pointer';
+    chip.addEventListener('click', onNavigate);
+
+    const del = document.createElement('button');
+    del.className = 'chip-del';
+    del.textContent = '✕';
+    del.title = 'Remove';
+    del.addEventListener('click', (e) => { e.stopPropagation(); onDelete(); });
+
+    wrap.appendChild(chip);
+    wrap.appendChild(del);
+    return wrap;
+  }
+
+  // ── Helper: build add-dropdown with search (v12 style) ──
+  function makeAddBtn(excludeIds, onAdd) {
+    const btn = document.createElement('button');
+    btn.className = 'lp-add-btn';
+    btn.textContent = '+';
+    btn.title = 'Add node to path';
+    btn.addEventListener('click', () => {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'position:relative;display:inline-flex;align-items:center;';
+
+      const inp = document.createElement('input');
+      inp.className = 'lp-select';
+      inp.type = 'text';
+      inp.placeholder = 'type to search…';
+      inp.style.width = '130px';
+      inp.autocomplete = 'off';
+      inp.spellcheck = false;
+      wrap.appendChild(inp);
+
+      let ddrop = null;
+      let aidx  = -1;
+
+      function removeDrop() { if (ddrop) { ddrop.remove(); ddrop = null; } aidx = -1; }
+
+      function showDrop(q) {
+        removeDrop();
+        const matches = NODES.filter(n =>
+          !excludeIds.includes(n.id) && (
+            n.label.replace('\n',' ').toLowerCase().includes(q.toLowerCase()) ||
+            (n.sublabel||'').toLowerCase().includes(q.toLowerCase())
+          )
+        );
+        if (!matches.length) return;
+        ddrop = document.createElement('div');
+        ddrop.className = 'ac-dropdown';
+        const rect = inp.getBoundingClientRect();
+        ddrop.style.top   = (rect.bottom + 4) + 'px';
+        ddrop.style.left  = rect.left + 'px';
+        ddrop.style.width = '200px';
+        document.body.appendChild(ddrop);
+        matches.forEach((n, i) => {
+          const opt = document.createElement('div');
+          opt.className = 'ac-option';
+          const dot = document.createElement('div');
+          dot.className = 'ac-dot';
+          dot.style.background = n.color;
+          const lbl = document.createElement('span');
+          lbl.textContent = n.label.replace('\n',' ');
+          opt.appendChild(dot);
+          opt.appendChild(lbl);
+          opt.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            onAdd(n.id);
+            btn.parentNode.replaceChild(btn, wrap);
+            removeDrop();
+          });
+          opt.addEventListener('mouseover', () => {
+            aidx = i;
+            ddrop.querySelectorAll('.ac-option').forEach((o,j) => o.classList.toggle('active', j===i));
+          });
+          ddrop.appendChild(opt);
+        });
+      }
+
+      inp.addEventListener('input', () => showDrop(inp.value));
+      inp.addEventListener('focus', () => showDrop(inp.value || ''));
+      inp.addEventListener('keydown', (e) => {
+        if (!ddrop) return;
+        const opts = ddrop.querySelectorAll('.ac-option');
+        if (e.key === 'ArrowDown') { e.preventDefault(); aidx = Math.min(aidx+1, opts.length-1); opts.forEach((o,j) => o.classList.toggle('active', j===aidx)); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); aidx = Math.max(aidx-1, 0); opts.forEach((o,j) => o.classList.toggle('active', j===aidx)); }
+        else if (e.key === 'Enter') { e.preventDefault(); if (aidx >= 0 && opts[aidx]) opts[aidx].dispatchEvent(new MouseEvent('mousedown')); }
+        else if (e.key === 'Escape') { btn.parentNode.replaceChild(btn, wrap); removeDrop(); }
+      });
+      inp.addEventListener('blur', () => { setTimeout(() => { if (wrap.parentNode) wrap.parentNode.replaceChild(btn, wrap); removeDrop(); }, 150); });
+
+      btn.parentNode.replaceChild(wrap, btn);
+      inp.focus();
+    });
+    return btn;
+  }
+
+  // ── NEXT row ──
+  const nextRow = document.createElement('div');
+  nextRow.className = 'field-row';
+  const nextLbl = document.createElement('div');
+  nextLbl.className = 'field-label';
+  nextLbl.textContent = 'NEXT IN PATH (light leaving this node)';
+  nextRow.appendChild(nextLbl);
+
+  const nextChips = document.createElement('div');
+  nextChips.className = 'lp-row';
+
+  function renderNextChips() {
+    nextChips.innerHTML = '';
+    if ((node.lightNext || []).length === 0) {
+      const empty = document.createElement('span');
+      empty.style.cssText = 'font-size:11px;color:var(--text-dim);font-style:italic;';
+      empty.textContent = '-';
+      nextChips.appendChild(empty);
+    }
+    (node.lightNext || []).forEach(cid => {
+      const cn = NODES.find(n => n.id === cid);
+      if (!cn) return;
+      nextChips.appendChild(makeChip(cn,
+        () => {
+          node.lightNext = node.lightNext.filter(id => id !== cid);
+          renderNextChips();
+          markDirty();
+          reflowNetwork();
+        },
+        () => openPanel(cid)
+      ));
+    });
+    nextChips.appendChild(makeAddBtn(
+      [node.id, ...(node.lightNext || [])],
+      (newId) => {
+        if (!node.lightNext) node.lightNext = [];
+        node.lightNext.push(newId);
+        renderNextChips();
+        markDirty();
+        reflowNetwork();
+      }
+    ));
+  }
+  renderNextChips();
+  nextRow.appendChild(nextChips);
+  lpcont.appendChild(nextRow);
+
+  // ── PREVIOUS row ──
+  const prevRow = document.createElement('div');
+  prevRow.className = 'field-row';
+  prevRow.style.marginTop = '10px';
+  const prevLbl = document.createElement('div');
+  prevLbl.className = 'field-label';
+  prevLbl.textContent = 'PREVIOUS IN PATH (light arriving at this node)';
+  prevRow.appendChild(prevLbl);
+
+  const prevChips = document.createElement('div');
+  prevChips.className = 'lp-row';
+
+  function renderPrevChips() {
+    prevChips.innerHTML = '';
+    const prevNodes = NODES.filter(n => (n.lightNext || []).includes(node.id));
+    if (prevNodes.length === 0) {
+      const empty = document.createElement('span');
+      empty.style.cssText = 'font-size:11px;color:var(--text-dim);font-style:italic;';
+      empty.textContent = '-';
+      prevChips.appendChild(empty);
+    }
+    prevNodes.forEach(cn => {
+      prevChips.appendChild(makeChip(cn,
+        () => {
+          // Removing from prev means removing this node from cn.lightNext
+          cn.lightNext = (cn.lightNext || []).filter(id => id !== node.id);
+          renderPrevChips();
+          markDirty();
+          reflowNetwork();
+        },
+        () => openPanel(cn.id)
+      ));
+    });
+    // Add button: pick any node not already pointing here
+    const alreadyPrev = NODES.filter(n => (n.lightNext || []).includes(node.id)).map(n => n.id);
+    prevChips.appendChild(makeAddBtn(
+      [node.id, ...alreadyPrev],
+      (newId) => {
+        const srcNode = NODES.find(n => n.id === newId);
+        if (!srcNode) return;
+        if (!srcNode.lightNext) srcNode.lightNext = [];
+        if (!srcNode.lightNext.includes(node.id)) srcNode.lightNext.push(node.id);
+        renderPrevChips();
+        markDirty();
+        reflowNetwork();
+      }
+    ));
+  }
+  renderPrevChips();
+  prevRow.appendChild(prevChips);
+  lpcont.appendChild(prevRow);
+
+  // ── PATH START row: make this node the start of a highlighted path ──
+  lpcont.appendChild(buildPathStartRow(node));
+
+  // ── PATHS row: which path starts pass through this node ──
+  const pathRow = document.createElement('div');
+  pathRow.className = 'field-row';
+  pathRow.style.marginTop = '10px';
+  const pathLbl = document.createElement('div');
+  pathLbl.className = 'field-label';
+  pathLbl.textContent = 'PATHS THROUGH THIS NODE (highlighted on the map)';
+  pathRow.appendChild(pathLbl);
+  const pathChips = document.createElement('div');
+  pathChips.className = 'path-chip-row';
+  pathChips.id = 'panel-path-chips';
+  pathRow.appendChild(pathChips);
+  lpcont.appendChild(pathRow);
+
+  lpsec.appendChild(lpcont);
+  body.appendChild(lpsec);
+
+  // ── Documents & Links ──
+  const fsecL = document.createElement('div');
+  fsecL.className = 'section';
+  fsecL.innerHTML = `<div class="section-label">Documents & Links</div>`;
+  const fcontL = document.createElement('div');
+  fcontL.className = 'section-content';
+
+  const fileList = document.createElement('div');
+  fileList.className = 'file-list';
+
+  function renderFiles() {
+    fileList.innerHTML = '';
+    if (node.files.length === 0) {
+      fileList.innerHTML = `<div style="font-size:11px;color:var(--text-dim);font-style:italic;">No documents added yet.</div>`;
+    }
+    node.files.forEach((f, i) => {
+      const item = document.createElement('div');
+      item.className = 'file-item';
+
+      const name = document.createElement('div');
+      name.className = 'file-item-name';
+      name.title = f.url;
+      // Show label, or extract filename from path, or fall back to full url
+      name.textContent = f.label || f.url.split('/').pop().split('\\').pop() || f.url;
+
+      const openBtn = document.createElement('button');
+      openBtn.className = 'file-item-open';
+      openBtn.textContent = '↗ Open';
+      openBtn.addEventListener('click', () => window.open(f.url, '_blank'));
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'file-item-del';
+      delBtn.textContent = '✕';
+      delBtn.title = 'Remove';
+      delBtn.addEventListener('click', () => {
+        node.files.splice(i, 1);
+        renderFiles();
+        markDirty();
+      });
+
+      item.appendChild(name);
+      item.appendChild(openBtn);
+      item.appendChild(delBtn);
+      fileList.appendChild(item);
+    });
+  }
+  renderFiles();
+  fcontL.appendChild(fileList);
+
+  const addRow = document.createElement('div');
+  addRow.className = 'file-add-row';
+
+  const labelInput = document.createElement('input');
+  labelInput.className = 'file-add-input';
+  labelInput.type = 'text';
+  labelInput.placeholder = 'Label (e.g. User Manual)';
+
+  const urlInput = document.createElement('input');
+  urlInput.className = 'file-add-input';
+  urlInput.type = 'text';
+  urlInput.placeholder = 'URL or file path';
+
+  const addFileBtn = document.createElement('button');
+  addFileBtn.className = 'file-add-btn';
+  addFileBtn.textContent = '+ Add';
+  addFileBtn.addEventListener('click', () => {
+    const url = urlInput.value.trim();
+    if (!url) return;
+    node.files.push({ url, label: labelInput.value.trim() });
+    urlInput.value = '';
+    labelInput.value = '';
+    renderFiles();
+    markDirty();
+  });
+
+  addRow.appendChild(labelInput);
+  addRow.appendChild(urlInput);
+  addRow.appendChild(addFileBtn);
+  fcontL.appendChild(addRow);
+  fsecL.appendChild(fcontL);
+  body.appendChild(fsecL);
+
+  // ── Issues for this node (GitHub) ──
+  body.appendChild(buildNodeIssuesSection(node));
+
+    // ── Edit / Delete Node ──
+  const nodeActionsRow = document.createElement('div');
+  nodeActionsRow.style.cssText = 'display:flex;gap:8px;margin-top:4px;';
+
+  const editNodeBtn = document.createElement('button');
+  editNodeBtn.className = 'edit-node-btn';
+  editNodeBtn.style.flex = '1';
+  editNodeBtn.textContent = '✎  Edit Node';
+  editNodeBtn.addEventListener('click', () => openEditNodeModal(node.id));
+
+  const delBtn = document.createElement('button');
+  delBtn.className = 'delete-node-btn';
+  delBtn.style.flex = '1';
+  delBtn.textContent = `✕  Delete Node`;
+  delBtn.addEventListener('click', () => deleteNode(node.id));
+
+  const dupBtn = document.createElement('button');
+  dupBtn.className = 'duplicate-node-btn';
+  dupBtn.textContent = '⎘  Duplicate Node';
+  dupBtn.title = 'Create a copy of this node (fields and cables copied; light path cleared)';
+  dupBtn.addEventListener('click', () => duplicateNode(node.id));
+  nodeActionsRow.appendChild(editNodeBtn);
+  nodeActionsRow.appendChild(dupBtn);
+  body.appendChild(nodeActionsRow);
+
+  const delRow = document.createElement('div');
+  delRow.style.cssText = 'display:flex;gap:8px;';
+  delRow.appendChild(delBtn);
+  body.appendChild(delRow);
+
+  document.getElementById('panel').classList.add('open');
+  setPathHighlight(nodeId);
+}
+
+function closePanel() {
+  if (activeNode) {
+    document.getElementById(`node-${activeNode}`)?.classList.remove('active');
+    highlightEdges(activeNode, false);
+    activeNode = null;
+  }
+  document.getElementById('panel').classList.remove('open');
+  clearPathHighlight();
+}
+
+function highlightEdges(nodeId, on) {
+  const node = NODES.find(n => n.id === nodeId);
+  if (!node) return;
+
+  // Collect all cable relationships involving this node (owned + incoming)
+  const pairs = [];
+
+  // Cables this node owns
+  (node.cables || []).forEach(cable => {
+    if (!cable.to) return;
+    const target = NODES.find(n =>
+      n.id === cable.to ||
+      n.label.replace('\n',' ').toLowerCase() === cable.to.toLowerCase()
+    );
+    if (target) pairs.push([nodeId, target.id]);
+  });
+
+  // Cables owned by other nodes pointing here
+  NODES.forEach(other => {
+    if (other.id === nodeId) return;
+    (other.cables || []).forEach(cable => {
+      if (!cable.to) return;
+      const target = NODES.find(n =>
+        n.id === cable.to ||
+        n.label.replace('\n',' ').toLowerCase() === cable.to.toLowerCase()
+      );
+      if (target && target.id === nodeId) pairs.push([other.id, nodeId]);
+    });
+  });
+
+  pairs.forEach(([a, b]) => {
+    const key = [a, b].sort().join('--');
+    document.getElementById(`edge-${key}`)?.classList.toggle('highlighted', on);
+  });
+}
+
+
+// ── ZOOM & PAN ─────────────────────────────────────────────────────────────
+function applyTransform() {
+  const g = document.getElementById('main-g');
+  if (g) g.setAttribute('transform', `translate(${panX},${panY}) scale(${scale})`);
+}
+
+function zoom(factor) {
+  scale = Math.min(Math.max(scale * factor, 0.05), 3);
+  applyTransform();
+}
+
+function resetZoom() { scale = 1; panX = 0; panY = 0; applyTransform(); }
+
+let _panSetup = false;
+function setupPan() {
+  if (_panSetup) return;
+  _panSetup = true;
+  svg.addEventListener('mousedown', e => {
+    if (e.target.closest('.node-group')) return;
+    isPanning = true;
+    lastPanX = e.clientX; lastPanY = e.clientY;
+  });
+  window.addEventListener('mousemove', e => {
+    if (!isPanning) return;
+    panX += e.clientX - lastPanX; panY += e.clientY - lastPanY;
+    lastPanX = e.clientX; lastPanY = e.clientY;
+    applyTransform();
+  });
+  window.addEventListener('mouseup', () => { isPanning = false; });
+  svg.addEventListener('wheel', e => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.1 : 0.9;
+    // Zoom toward mouse position rather than canvas centre
+    const rect = svg.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+    // Point in world space under mouse before zoom
+    const worldX = (mouseX - panX) / scale;
+    const worldY = (mouseY - panY) / scale;
+    scale = Math.min(Math.max(scale * factor, 0.05), 3);
+    // Adjust pan so the same world point stays under the mouse
+    panX = mouseX - worldX * scale;
+    panY = mouseY - worldY * scale;
+    applyTransform();
+  }, { passive: false });
+}
+
+// ── EXPORT ─────────────────────────────────────────────────────────────────
+function openExportModal() {
+  document.getElementById('export-modal-overlay').classList.remove('hidden');
+}
+
+function closeExportModal() {
+  document.getElementById('export-modal-overlay').classList.add('hidden');
+}
+
+function doExport(type) {
+  closeExportModal();
+  if (type === 'map' || type === 'both') exportMap();
+  if (type === 'issues' || type === 'both') exportIssues();
+  if (type === 'standalone') downloadStandalone();
+}
+
+function exportMap() {
+  // Resolve a cable.to value (node ID, or legacy label) to a readable label.
+  const labelForRef = (ref) => {
+    if (!ref) return '?';
+    const n = NODES.find(x => x.id === ref) ||
+              NODES.find(x => x.label.replace('\n',' ').toLowerCase() === ref.toLowerCase());
+    return n ? n.label.replace('\n',' ') : ref;
+  };
+
+  let out = `MESOSCOPE SYSTEM MAP - Knowledge Export\n`;
+  out += `Generated: ${new Date().toLocaleString()}\n`;
+  out += `${'='.repeat(60)}\n\n`;
+
+  // ── Header: orient a reader (human or AI) who has never seen this document ──
+  out += `ABOUT THIS DOCUMENT\n`;
+  out += `${'─'.repeat(60)}\n`;
+  out += `This is a structured map of a two-photon mesoscope: a laser-scanning\n`;
+  out += `microscope used in neuroscience to image activity across large areas of\n`;
+  out += `the brain in awake mice, with an integrated path for holographic\n`;
+  out += `photostimulation of individual neurons. The system spans several\n`;
+  out += `subsystems - excitation lasers, beam-conditioning optics, scanning\n`;
+  out += `mirrors, the objective and sample, fluorescence detection, and the\n`;
+  out += `electronics, computers, and software that control acquisition, visual\n`;
+  out += `stimulation, behaviour, and motion.\n\n`;
+  out += `Each entry below is one component ("subsystem"). Read it as follows:\n`;
+  out += `  • LABEL      - the component's name in the map.\n`;
+  out += `  • SUBLABEL   - a short descriptor (e.g. wavelength or type).\n`;
+  out += `  • [DETAILS]  - known facts: purpose, brand, model, specs, position,\n`;
+  out += `                 power, calibration, notes. "(not yet filled)" means the\n`;
+  out += `                 information has not been logged yet, not that it is absent\n`;
+  out += `                 from the physical setup.\n`;
+  out += `  • [LIGHT PATH] - how light flows: "Next" is where the beam goes from\n`;
+  out += `                 this component; "Previous" is where it arrived from.\n`;
+  out += `  • [CABLES & CONNECTIONS] - electrical/signal wiring to other components,\n`;
+  out += `                 listed by component label, with optional cable ID, signal,\n`;
+  out += `                 and connector type.\n`;
+  out += `  • [DOCUMENTS & LINKS] - attached manuals or reference links.\n\n`;
+  out += `To trace a beam, follow LIGHT PATH from a laser toward the SAMPLE and on\n`;
+  out += `to the detectors. To trace a signal or diagnose wiring, follow CABLES &\n`;
+  out += `CONNECTIONS. Components may appear more than once in the real system\n`;
+  out += `(e.g. several identical shutters); these are distinguished by a numeric\n`;
+  out += `suffix such as [1.1] or [2].\n\n`;
+  out += `${'='.repeat(60)}\n\n`;
+
+  NODES.forEach(node => {
+    out += `${'─'.repeat(60)}\n`;
+    out += `LABEL: ${node.label.replace('\n',' ')}\n`;
+    out += `SUBLABEL: ${node.sublabel || '(none)'}\n\n`;
+
+    out += `[DETAILS]\n`;
+    node.fields.forEach(f => {
+      out += `  ${f.label.toUpperCase()}: ${f.value || '(not yet filled)'}\n`;
+    });
+
+    if ((node.lightNext||[]).length > 0) {
+      const nextNames = node.lightNext.map(id => labelForRef(id));
+      const prev = NODES.filter(n=>(n.lightNext||[]).includes(node.id)).map(n=>n.label.replace('\n',' '));
+      out += `\n[LIGHT PATH]\n`;
+      out += `  Next: ${nextNames.join(' → ')}\n`;
+      if (prev.length > 0) out += `  Previous: ${prev.join(', ')}\n`;
+    }
+
+    if (node.files.length > 0) {
+      out += `\n[DOCUMENTS & LINKS]\n`;
+      node.files.forEach(f => { out += `  ${f.label || f.url}: ${f.url}\n`; });
+    }
+
+    if (node.cables.length > 0) {
+      out += `\n[CABLES & CONNECTIONS]\n`;
+      out += `  CONNECTED TO | CABLE ID | SIGNAL | CONNECTOR\n`;
+      node.cables.forEach(c => {
+        out += `  ${labelForRef(c.to)} | ${c.cableId||'?'} | ${c.signal||'?'} | ${c.connector||'?'}\n`;
+      });
+    }
+    out += `\n`;
+  });
+
+  // Append setup steps
+  out += exportSetupSteps();
+
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([out], { type: 'text/plain' }));
+  a.download = systemSlug() + '_knowledge_export.txt';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+function exportIssues() {
+  if (!_issuesCache || !_issuesCache.length) {
+    alert('No issues loaded. Open the Issues view and press ↻ Update first.');
+    return;
+  }
+  const headers = ['Number','Status','Title','Opened','Closed','Components','Labels','Description','Resolution','Author','URL'];
+  const rows = [headers, ..._issuesCache.map(i => [
+    '#' + i.number, i.status, i.title, i.dateOccurred, i.dateResolved,
+    i.components.join(', '), i.labels.map(l => l.name).join(', '),
+    i.description, i.resolution, i.author, i.url,
+  ])];
+  const csv = rows.map(row =>
+    row.map(cell => {
+      const s = String(cell || '');
+      return s.includes(',') || s.includes('"') || s.includes('\n')
+        ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }).join(',')
+  ).join('\n');
+
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = systemSlug() + '_issues_export.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+
+
+// ── ADD NODE MODAL ─────────────────────────────────────────────────────────
+
+// All possible fields a node can have (the full superset used across existing nodes)
+const ALL_FIELD_TEMPLATES = [
+  { key: 'overview',     label: 'Overview / Purpose' },
+  { key: 'part_id',      label: 'Part ID Number' },
+  { key: 'brand',        label: 'Brand' },
+  { key: 'model',        label: 'Model / Version' },
+  { key: 'specs',        label: 'Specs (range, refresh rate...)' },
+  { key: 'position',     label: 'Position in the setup' },
+  { key: 'power_source', label: 'Power Source' },
+  { key: 'calibration',  label: 'Calibration Method' },
+  { key: 'notes',        label: 'Notes' },
+];
+
+let _modalSelectedColor = COLOR_CATEGORIES[0].color;
+let _modalCustomColor   = '#aaaaaa';
+let _modalUsingCustom   = false;
+let _modalChecked       = new Set(ALL_FIELD_TEMPLATES.map(f => f.key)); // all checked by default
+
+function openAddNodeModal() {
+  _modalSelectedColor = COLOR_CATEGORIES[0].color;
+  _modalCustomColor   = '#aaaaaa';
+  _modalUsingCustom   = false;
+  _modalChecked       = new Set(); // empty by default for new nodes
+
+  // Reset the create button to commitAddNode, clearing any commitEditNode
+  // listener that openEditNodeModal may have attached via cloneNode.
+  const _existingCreateBtn = document.getElementById('modal-create-btn');
+  if (_existingCreateBtn) {
+    const _freshBtn = _existingCreateBtn.cloneNode(true);
+    _existingCreateBtn.parentNode.replaceChild(_freshBtn, _existingCreateBtn);
+    _freshBtn.id = 'modal-create-btn';
+    _freshBtn.textContent = 'Create Node';
+    _freshBtn.addEventListener('click', commitAddNode);
+  }
+
+  const body = document.getElementById('modal-body');
+  body.innerHTML = '';
+
+  // ── Label ──
+  const labelRow = makeModalRow('Label', 'This will also be used as the node ID');
+  const labelInp = document.createElement('input');
+  labelInp.className = 'field-input';
+  labelInp.type = 'text';
+  labelInp.placeholder = 'e.g. BEAM SPLITTER';
+  labelInp.id = 'modal-label-inp';
+  labelInp.addEventListener('input', updateCreateBtn);
+  labelRow.appendChild(labelInp);
+  body.appendChild(labelRow);
+
+  // ── Sublabel ──
+  const subRow = makeModalRow('Sublabel', 'Short descriptor shown below the label (optional)');
+  const subInp = document.createElement('input');
+  subInp.className = 'field-input';
+  subInp.type = 'text';
+  subInp.placeholder = 'e.g. 50/50 cube';
+  subInp.id = 'modal-sub-inp';
+  subRow.appendChild(subInp);
+  body.appendChild(subRow);
+
+  // ── Color ──
+  const colorRow = makeModalRow('Color / Category');
+  const grid = document.createElement('div');
+  grid.className = 'color-grid';
+
+  let swatches = [];
+  COLOR_CATEGORIES.forEach(cat => {
+    const sw = document.createElement('button');
+    sw.className = 'color-swatch' + (cat.color === _modalSelectedColor && !_modalUsingCustom ? ' selected' : '');
+    sw.style.background = cat.color;
+    sw.title = cat.label;
+    sw.addEventListener('click', () => {
+      _modalSelectedColor = cat.color;
+      _modalUsingCustom = false;
+      swatches.forEach(s => s.classList.remove('selected'));
+      customSwatch.classList.remove('selected');
+      sw.classList.add('selected');
+    });
+    swatches.push(sw);
+    grid.appendChild(sw);
+  });
+  colorRow.appendChild(grid);
+
+  // custom colour row
+  const customRow = document.createElement('div');
+  customRow.className = 'color-custom-row';
+  const customSwatch = document.createElement('button');
+  customSwatch.className = 'color-custom-preview';
+  customSwatch.title = 'Pick a custom colour';
+  const colorPicker = document.createElement('input');
+  colorPicker.type = 'color';
+  colorPicker.value = _modalCustomColor;
+  colorPicker.addEventListener('input', () => {
+    _modalCustomColor = colorPicker.value;
+    customSwatch.style.background = _modalCustomColor;
+    _modalUsingCustom = true;
+    _modalSelectedColor = _modalCustomColor;
+    swatches.forEach(s => s.classList.remove('selected'));
+    customSwatch.classList.add('selected');
+  });
+  customSwatch.appendChild(colorPicker);
+  const customLabel = document.createElement('span');
+  customLabel.style.cssText = 'font-size:11px;color:var(--text-dim);font-family:Space Mono,monospace;';
+  customLabel.textContent = 'Custom colour';
+  customRow.appendChild(customSwatch);
+  customRow.appendChild(customLabel);
+  colorRow.appendChild(customRow);
+  body.appendChild(colorRow);
+
+  // ── Fields ──
+  const fieldsRow = makeModalRow('Detail Fields', 'Choose which fields to include. All are ticked by default.');
+  const toggleAllRow = document.createElement('div');
+  toggleAllRow.style.cssText = 'display:flex;gap:12px;margin-bottom:6px;';
+  const tickAll = document.createElement('button');
+  tickAll.textContent = 'Select all';
+  tickAll.style.cssText = 'background:none;border:none;color:var(--accent);font-size:11px;cursor:pointer;padding:0;font-family:DM Sans,sans-serif;';
+  const tickNone = document.createElement('button');
+  tickNone.textContent = 'Deselect all';
+  tickNone.style.cssText = 'background:none;border:none;color:var(--text-dim);font-size:11px;cursor:pointer;padding:0;font-family:DM Sans,sans-serif;';
+  toggleAllRow.appendChild(tickAll);
+  toggleAllRow.appendChild(tickNone);
+  fieldsRow.appendChild(toggleAllRow);
+
+  const checklist = document.createElement('div');
+  checklist.className = 'field-checklist';
+  const checkboxes = [];
+  ALL_FIELD_TEMPLATES.forEach(f => {
+    const item = document.createElement('label');
+    item.className = 'field-check-item';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.value = f.key;
+    cb.checked = _modalChecked.has(f.key);
+    cb.addEventListener('change', () => {
+      if (cb.checked) _modalChecked.add(f.key);
+      else _modalChecked.delete(f.key);
+    });
+    checkboxes.push(cb);
+    item.appendChild(cb);
+    item.appendChild(document.createTextNode(f.label));
+    checklist.appendChild(item);
+  });
+  tickAll.addEventListener('click',  () => { checkboxes.forEach(cb => { cb.checked = true;  _modalChecked.add(cb.value); }); });
+  tickNone.addEventListener('click', () => { checkboxes.forEach(cb => { cb.checked = false; _modalChecked.delete(cb.value); }); });
+  fieldsRow.appendChild(checklist);
+
+  // custom field input
+  const customFieldRow = document.createElement('div');
+  customFieldRow.className = 'custom-field-row';
+  const customFieldInp = document.createElement('input');
+  customFieldInp.className = 'file-add-input';
+  customFieldInp.placeholder = 'Add a custom field label…';
+  customFieldInp.style.flex = '1';
+  const customFieldBtn = document.createElement('button');
+  customFieldBtn.className = 'file-add-btn';
+  customFieldBtn.textContent = '+ Add';
+  customFieldBtn.addEventListener('click', () => {
+    const val = customFieldInp.value.trim();
+    if (!val) return;
+    const key = 'custom_' + val.toLowerCase().replace(/\s+/g,'_').replace(/[^a-z0-9_]/g,'');
+    if (ALL_FIELD_TEMPLATES.find(f => f.key === key)) return;
+    ALL_FIELD_TEMPLATES.push({ key, label: val });
+    _modalChecked.add(key);
+    // add checkbox row
+    const item = document.createElement('label');
+    item.className = 'field-check-item';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.value = key; cb.checked = true;
+    cb.addEventListener('change', () => { if (cb.checked) _modalChecked.add(key); else _modalChecked.delete(key); });
+    checkboxes.push(cb);
+    item.appendChild(cb);
+    item.appendChild(document.createTextNode(val));
+    checklist.appendChild(item);
+    customFieldInp.value = '';
+  });
+  customFieldRow.appendChild(customFieldInp);
+  customFieldRow.appendChild(customFieldBtn);
+  fieldsRow.appendChild(customFieldRow);
+
+  body.appendChild(fieldsRow);
+
+  updateCreateBtn();
+  document.getElementById('modal-backdrop').classList.add('open');
+  setTimeout(() => labelInp.focus(), 50);
+}
+
+function makeModalRow(labelText, hint = '') {
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'margin-bottom:18px;';
+  const lbl = document.createElement('div');
+  lbl.className = 'field-label';
+  lbl.style.marginBottom = '4px';
+  lbl.textContent = labelText.toUpperCase();
+  wrap.appendChild(lbl);
+  if (hint) {
+    const h = document.createElement('div');
+    h.style.cssText = 'font-size:10px;color:var(--text-dim);margin-bottom:6px;font-style:italic;';
+    h.textContent = hint;
+    wrap.appendChild(h);
+  }
+  return wrap;
+}
+
+function updateCreateBtn() {
+  const val = (document.getElementById('modal-label-inp')?.value || '').trim();
+  document.getElementById('modal-create-btn').disabled = !val;
+}
+
+function closeAddNodeModal() {
+  document.getElementById('modal-backdrop').classList.remove('open');
+}
+
+// Close on backdrop click
+document.getElementById('modal-backdrop').addEventListener('click', (e) => {
+  if (e.target === document.getElementById('modal-backdrop')) closeAddNodeModal();
+});
+
+function commitAddNode() {
+  const rawLabel  = document.getElementById('modal-label-inp').value.trim();
+  const sublabel  = document.getElementById('modal-sub-inp').value.trim();
+  if (!rawLabel) return;
+
+  // Build a safe id from the label
+  const id = rawLabel.toLowerCase().replace(/\s+/g,'_').replace(/[^a-z0-9_]/g,'') + '_' + Date.now();
+
+  const color = _modalUsingCustom ? _modalCustomColor : _modalSelectedColor;
+
+  const fields = ALL_FIELD_TEMPLATES
+    .filter(f => _modalChecked.has(f.key))
+    .map(f => ({ key: f.key, label: f.label, value: '' }));
+
+  const newNode = {
+    id,
+    label:     rawLabel.toUpperCase(),
+    sublabel,
+    color,
+    lightNext: [],
+    fields,
+    cables:    [],
+    files:     [],
+  };
+
+  NODES.push(newNode);
+  markDirty();
+  closeAddNodeModal();
+  buildNetwork();           // full rebuild to include new node in simulation
+  openPanel(newNode.id);
+}
+
+// ── EDIT NODE MODAL ─────────────────────────────────────────────────────────
+function openEditNodeModal(nodeId) {
+  const node = NODES.find(n => n.id === nodeId);
+  if (!node) return;
+
+  // Open the modal first (this resets _modalChecked to empty)
+  openAddNodeModal();
+
+  // Now override with this node's actual state
+  _modalSelectedColor = node.color;
+  _modalUsingCustom   = !COLOR_CATEGORIES.find(c => c.color === node.color);
+  _modalCustomColor   = _modalUsingCustom ? node.color : '#aaaaaa';
+
+  // Restore checked fields to match what this node currently has
+  _modalChecked = new Set(node.fields.map(f => f.key));
+
+  // Ensure any custom fields on this node exist in ALL_FIELD_TEMPLATES
+  node.fields.forEach(f => {
+    if (!ALL_FIELD_TEMPLATES.find(t => t.key === f.key)) {
+      ALL_FIELD_TEMPLATES.push({ key: f.key, label: f.label });
+    }
+  });
+
+  // Re-render the checklist now that _modalChecked is correct
+  const checklist = document.querySelector('#modal-body .field-checklist');
+  if (checklist) {
+    checklist.querySelectorAll('input[type=checkbox]').forEach(cb => {
+      cb.checked = _modalChecked.has(cb.value);
+    });
+  }
+
+  // Re-render the colour swatches to show the correct selection
+  const grid = document.querySelector('#modal-body .color-grid');
+  if (grid) {
+    grid.querySelectorAll('.color-swatch').forEach(sw => {
+      sw.classList.toggle('selected', sw.style.background === node.color || sw.style.backgroundColor === node.color);
+    });
+  }
+
+  // Override title
+  document.querySelector('#modal-backdrop .modal-title').textContent = 'EDIT NODE';
+
+  // Pre-fill label and sublabel
+  const labelInp = document.getElementById('modal-label-inp');
+  const subInp   = document.getElementById('modal-sub-inp');
+  if (labelInp) { labelInp.value = node.label.replace(/\n/g, ' / '); updateCreateBtn(); }
+  if (subInp)   subInp.value = node.sublabel;
+
+  // Swap the Confirm button to call commitEditNode instead
+  const createBtn = document.getElementById('modal-create-btn');
+  if (createBtn) {
+    createBtn.textContent = 'Save Changes';
+    createBtn.disabled = false;
+    const newBtn = createBtn.cloneNode(true);
+    createBtn.parentNode.replaceChild(newBtn, createBtn);
+    newBtn.id = 'modal-create-btn';
+    newBtn.addEventListener('click', () => commitEditNode(nodeId));
+  }
+}
+
+function commitEditNode(nodeId) {
+  const node = NODES.find(n => n.id === nodeId);
+  if (!node) return;
+
+  const rawLabel = document.getElementById('modal-label-inp').value.trim();
+  const sublabel = document.getElementById('modal-sub-inp').value.trim();
+  if (!rawLabel) return;
+
+  // Update label - preserve \n if original had two lines, otherwise use as-is
+  const oldLabel = node.label;
+  node.label    = rawLabel.toUpperCase().replace(' / ', '\n');
+  node.sublabel = sublabel;
+  node.color    = _modalUsingCustom ? _modalCustomColor : _modalSelectedColor;
+
+  // Migrate any cable.to entries that still store the old label (legacy data)
+  // to store the node ID instead, so renames don't break connections.
+  const oldLabelFlat = oldLabel.replace('\n', ' ');
+  NODES.forEach(n => {
+    (n.cables || []).forEach(c => {
+      if (c.to === oldLabelFlat || c.to === oldLabel) {
+        c.to = node.id;
+      }
+    });
+  });
+
+  // Update fields - preserve existing values, add new fields blank, remove unticked
+  const existingValues = {};
+  node.fields.forEach(f => { existingValues[f.key] = f.value; });
+
+  node.fields = ALL_FIELD_TEMPLATES
+    .filter(f => _modalChecked.has(f.key))
+    .map(f => ({ key: f.key, label: f.label, value: existingValues[f.key] || '' }));
+
+  markDirty();
+  closeAddNodeModal();
+  buildNetwork();
+  openPanel(nodeId);
+}
+
+// ── DELETE NODE ─────────────────────────────────────────────────────────────
+function deleteNode(nodeId) {
+  const node = NODES.find(n => n.id === nodeId);
+  if (!node) return;
+  const label = node.label.replace(/\n/g,' ');
+  if (!confirm(`Delete node "${label}"? This will also remove all light-path and cable references to it.`)) return;
+
+  // Remove from all other nodes' lightNext arrays
+  NODES.forEach(n => {
+    n.lightNext = (n.lightNext || []).filter(id => id !== nodeId);
+    // Remove cables pointing to this node
+    n.cables = (n.cables || []).filter(c => c.to !== nodeId && c.toId !== nodeId && !c.inferred);
+  });
+
+  // Remove the node itself
+  const idx = NODES.indexOf(node);
+  if (idx !== -1) NODES.splice(idx, 1);
+
+  markDirty();
+  closePanel();
+  buildNetwork();
+}
+
+// ── ISSUES SYSTEM (GitHub Issues) ──────────────────────────────────────────
+// The issues log lives in the GitHub Issues of GITHUB_REPO. Issues belong to a
+// repository, not a branch, so every system (branch) of the project shares one
+// Issues tab: each issue names its system, and this map shows only the issues
+// whose system matches SYSTEM_NAME (all issues if SYSTEM_NAME is empty).
+//
+// How an issue maps onto the map:
+//   Status      open = Open; open + label "band-aid" = Band-Aid;
+//               closed = Resolved (closed as "not planned" = Closed)
+//   Components  the "Components" field of the issue form (comma-separated node
+//               labels) and/or labels named "component: <NODE LABEL>"
+//   Description / Resolution   the matching "### ..." sections of the issue body
+//               (as written by the issue form); otherwise the whole body
+//   Dates       created / closed dates of the issue
+//   System      the "System" field of the issue form, or a label "system: <name>"
+
+const ISSUE_TEMPLATE = 'system-issue.yml';      // .github/ISSUE_TEMPLATE/<this file>
+const GH_TOKEN_KEY   = 'systemMapGithubToken';  // localStorage only, never saved in the file
+let _issuesCache = null;
+
+function normaliseRepo(val) {
+  let s = String(val || '').trim();
+  s = s.replace(/^(https?:\/\/)?(www\.)?github\.com\//i, '').replace(/\.git$/i, '');
+  const parts = s.split(/[/#?]/).filter(Boolean);
+  return parts.length >= 2 ? parts[0] + '/' + parts[1] : '';
+}
+
+function getRepo() { return normaliseRepo(GITHUB_REPO); }
+
+// Does this issue belong to the system shown by this map?
+function issueInThisSystem(issue) {
+  const mine = String(SYSTEM_NAME || '').trim().toLowerCase();
+  if (!mine) return true;
+  return issue.systems.some(s => s.toLowerCase() === mine);
+}
+
+function getGithubToken() {
+  try { return localStorage.getItem(GH_TOKEN_KEY) || ''; } catch (_) { return ''; }
+}
+
+function setGithubToken() {
+  const cur = getGithubToken();
+  const val = prompt(
+    'Optional GitHub token (fine-grained, read-only access to Issues).\n\n' +
+    'Only needed for a PRIVATE repository, or if you hit GitHub\'s limit of 60 requests per hour.\n' +
+    'It is stored in this browser only and is never written into the saved HTML file.\n\n' +
+    'Leave empty and press OK to remove the stored token.',
+    cur ? '(token stored - type a new one or clear)' : ''
+  );
+  if (val === null) return;
+  const v = val.trim();
+  try {
+    if (!v) localStorage.removeItem(GH_TOKEN_KEY);
+    else if (!v.startsWith('(token stored')) localStorage.setItem(GH_TOKEN_KEY, v);
+  } catch (_) { alert('This browser does not allow storing the token.'); }
+}
+
+function githubHeaders() {
+  const h = { 'Accept': 'application/vnd.github+json' };
+  const tok = getGithubToken();
+  if (tok) h['Authorization'] = 'Bearer ' + tok;
+  return h;
+}
+
+async function githubFetchAllIssues(repo) {
+  const all = [];
+  let remaining = null;
+  for (let page = 1; page <= 10; page++) {
+    const r = await fetch(`https://api.github.com/repos/${repo}/issues?state=all&per_page=100&page=${page}`,
+      { headers: githubHeaders() });
+    remaining = r.headers.get('x-ratelimit-remaining');
+    if (!r.ok) {
+      let msg = 'HTTP ' + r.status;
+      if (r.status === 404) msg += ' - repository not found (if it is private, add a token)';
+      if (r.status === 401) msg += ' - the stored token was rejected';
+      if (r.status === 403 && remaining === '0') msg += ' - GitHub rate limit reached; try again later or add a token';
+      throw new Error(msg);
+    }
+    const batch = await r.json();
+    all.push(...batch);
+    if (batch.length < 100) break;
+  }
+  return { items: all.filter(i => !i.pull_request), remaining };
+}
+
+function parseIssueBody(body) {
+  const out = { description: '', components: [], resolution: '', system: '' };
+  const text = String(body || '').replace(/\r\n/g, '\n');
+  const re = /^#{2,4}\s+(.+?)\s*$/gm;
+  const heads = [];
+  let m;
+  while ((m = re.exec(text))) heads.push({ name: m[1], start: m.index, end: re.lastIndex });
+  if (!heads.length) { out.description = text.trim(); return out; }
+
+  const extra = [];
+  const pre = text.slice(0, heads[0].start).trim();
+  if (pre) extra.push(pre);
+  heads.forEach((h, i) => {
+    let v = text.slice(h.end, i + 1 < heads.length ? heads[i + 1].start : text.length).trim();
+    if (v === '_No response_') v = '';
+    const name = h.name.toLowerCase();
+    if (/^system$/.test(name)) {
+      out.system = v.trim();
+    } else if (/component/.test(name)) {
+      out.components = v.split(/[,\n]/).map(s => s.replace(/^[-*]\s*/, '').trim()).filter(Boolean);
+    } else if (/resolution|solution|workaround|\bfix\b/.test(name)) {
+      out.resolution = v;
+    } else if (/description|problem|what happened/.test(name)) {
+      out.description = v;
+    } else if (v) {
+      extra.push(h.name + ':\n' + v);
+    }
+  });
+  if (extra.length) out.description = [out.description, ...extra].filter(Boolean).join('\n\n');
+  return out;
+}
+
+function mapGithubIssue(gi) {
+  const labels = (gi.labels || []).map(l => typeof l === 'string'
+    ? { name: l, color: '8b949e' }
+    : { name: l.name, color: l.color || '8b949e' });
+  const parsed = parseIssueBody(gi.body);
+  const labelComps = labels
+    .filter(l => /^component\s*:/i.test(l.name))
+    .map(l => l.name.replace(/^component\s*:\s*/i, '').trim());
+  const systems = labels
+    .filter(l => /^system\s*:/i.test(l.name))
+    .map(l => l.name.replace(/^system\s*:\s*/i, '').trim());
+  if (parsed.system) systems.push(parsed.system);
+  const isBandaid = labels.some(l => /^band[\s-]?aid$/i.test(l.name));
+  let status = 'Open';
+  if (gi.state === 'closed') status = gi.state_reason === 'not_planned' ? 'Closed' : 'Resolved';
+  else if (isBandaid) status = 'Band-Aid';
+
+  return {
+    _id:          gi.number,
+    number:       gi.number,
+    url:          gi.html_url,
+    title:        gi.title || '',
+    description:  parsed.description,
+    resolution:   parsed.resolution,
+    status,
+    components:   [...new Set([...parsed.components, ...labelComps])],
+    labels:       labels.filter(l => !/^(component|system)\s*:/i.test(l.name)),
+    systems,
+    dateOccurred: (gi.created_at || '').slice(0, 10),
+    dateResolved: (gi.closed_at || '').slice(0, 10),
+    comments:     gi.comments || 0,
+    author:       gi.user ? gi.user.login : '',
+  };
+}
+
+function statusKind(status) {
+  const v = String(status || '').toLowerCase();
+  if (v === 'resolved') return 'resolved';
+  if (v === 'closed') return 'closed';
+  if (v === 'band-aid') return 'bandaid';
+  return 'open';
+}
+
+function makeStatusBadge(status, small) {
+  const kind = statusKind(status);
+  const badge = document.createElement('span');
+  badge.className = 'issue-status-badge issue-status-' + kind;
+  if (small) badge.style.fontSize = '8px';
+  badge.textContent = { open: 'OPEN', bandaid: 'BAND-AID', resolved: 'RESOLVED', closed: 'CLOSED' }[kind];
+  return badge;
+}
+
+function matchComponent(compStr) {
+  const s = compStr.toLowerCase();
+  let node = NODES.find(n => n.label.replace('\n',' ').toLowerCase() === s || n.id.toLowerCase() === s);
+  if (node) return { node, fuzzy: false };
+  node = NODES.find(n =>
+    n.label.replace('\n',' ').toLowerCase().includes(s) || s.includes(n.label.replace('\n',' ').toLowerCase()) ||
+    n.id.toLowerCase().includes(s) || s.includes(n.id.toLowerCase())
+  );
+  return node ? { node, fuzzy: true } : { node: null, fuzzy: false };
+}
+
+function readRepoInput() {
+  const inp = document.getElementById('issues-repo');
+  const sys = document.getElementById('issues-system');
+  if (sys && sys.value.trim() !== SYSTEM_NAME) {
+    SYSTEM_NAME = sys.value.trim();
+    hasUnsavedChanges = true; // stored in system-data.js on save
+    updateHeader();
+  }
+  const typed = inp ? normaliseRepo(inp.value) : '';
+  if (inp && inp.value.trim() && !typed) return null; // typed something invalid
+  if (typed !== normaliseRepo(GITHUB_REPO)) {
+    GITHUB_REPO = typed;
+    hasUnsavedChanges = true;
+  }
+  if (inp) inp.value = getRepo();
+  return getRepo();
+}
+
+async function fetchIssues() {
+  const status = document.getElementById('issues-status');
+  const repo = readRepoInput();
+  if (repo === null) { status.textContent = 'Enter the repository as owner/repo (or paste its GitHub URL).'; return; }
+  if (!repo) { status.textContent = 'Enter the GitHub repository that holds the issues (owner/repo).'; renderIssues(); return; }
+  status.textContent = 'Fetching issues from github.com/' + repo + '…';
+  try {
+    const { items, remaining } = await githubFetchAllIssues(repo);
+    const all = items.map(mapGithubIssue);
+    _issuesCache = all.filter(issueInThisSystem);
+    const hidden = all.length - _issuesCache.length;
+    const open = _issuesCache.filter(i => statusKind(i.status) === 'open' || statusKind(i.status) === 'bandaid').length;
+    status.textContent = `Loaded ${_issuesCache.length} issues from github.com/${repo} (${open} open)` +
+      (SYSTEM_NAME ? ` for system "${SYSTEM_NAME}"` : '') +
+      (hidden ? ` · ${hidden} issue${hidden > 1 ? 's' : ''} of other systems hidden` : '') +
+      ` · updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` +
+      (remaining != null ? ` · ${remaining} GitHub requests left this hour` : '');
+    renderIssues(document.getElementById('issues-search').value || '');
+    updateIssuesBadge();
+    refreshPanelIssues();
+  } catch (err) {
+    status.textContent = 'Could not load issues: ' + err.message;
+  }
+}
+
+async function fetchIssuesSilent() {
+  const repo = getRepo();
+  if (!repo) return;
+  try {
+    const { items } = await githubFetchAllIssues(repo);
+    _issuesCache = items.map(mapGithubIssue).filter(issueInThisSystem);
+    updateIssuesBadge();
+    refreshPanelIssues();
+  } catch (_) {}
+}
+
+function updateIssuesBadge() {
+  const badge = document.getElementById('issues-badge');
+  if (!badge) return;
+  const anyOpen = !!_issuesCache && _issuesCache.some(i => ['open', 'bandaid'].includes(statusKind(i.status)));
+  badge.classList.toggle('hidden', !anyOpen);
+}
+
+// Open GitHub's "new issue" form, optionally pre-filled with components
+function newIssue(components) {
+  const repo = getRepo() || readRepoInput();
+  if (!repo) {
+    alert('Set the GitHub repository first: open ⚠ Issues and enter it as owner/repo.');
+    return;
+  }
+  let url = `https://github.com/${repo}/issues/new?template=${encodeURIComponent(ISSUE_TEMPLATE)}`;
+  if (SYSTEM_NAME) url += '&system=' + encodeURIComponent(SYSTEM_NAME);
+  if (components) url += '&components=' + encodeURIComponent(components);
+  window.open(url, '_blank', 'noopener');
+}
+
+function openRepoIssues() {
+  const repo = getRepo() || readRepoInput();
+  if (!repo) { alert('Enter the GitHub repository first (owner/repo).'); return; }
+  window.open(`https://github.com/${repo}/issues`, '_blank', 'noopener');
+}
+
+function openIssuesView() {
+  const repoInp = document.getElementById('issues-repo');
+  if (repoInp) repoInp.value = getRepo();
+  const sysInp = document.getElementById('issues-system');
+  if (sysInp) sysInp.value = SYSTEM_NAME;
+  document.getElementById('issues-overlay').classList.remove('hidden');
+  const search = document.getElementById('issues-search');
+  const filter = document.getElementById('issues-filter');
+  search.value = '';
+  search.oninput = () => renderIssues(search.value);
+  filter.onchange = () => renderIssues(search.value);
+  if (_issuesCache) renderIssues();
+  else if (getRepo()) fetchIssues();
+  else {
+    document.getElementById('issues-status').textContent =
+      'Enter the GitHub repository that holds the issues (owner/repo) and this map\'s system name, then press ↻ Update.';
+    renderIssues();
+  }
+}
+
+function closeIssuesView() {
+  document.getElementById('issues-overlay').classList.add('hidden');
+}
+
+function renderIssues(query = '') {
+  const body = document.getElementById('issues-body');
+  if (!_issuesCache || !_issuesCache.length) {
+    body.innerHTML = '<div style="color:var(--text-dim);font-style:italic;font-size:13px;padding:40px 0;text-align:center;">' +
+      (_issuesCache ? 'No issues in this repository yet. Use ＋ New issue to log the first one.' : 'No issues loaded.') + '</div>';
+    return;
+  }
+  const q = query.toLowerCase().trim();
+  const filterVal = (document.getElementById('issues-filter') || {}).value || 'all';
+  let issues = _issuesCache.filter(issue => {
+    const kind = statusKind(issue.status);
+    if (filterVal === 'active' && !(kind === 'open' || kind === 'bandaid')) return false;
+    if (filterVal !== 'all' && filterVal !== 'active' && kind !== filterVal) return false;
+    if (!q) return true;
+    return [
+      '#' + issue.number, issue.title, issue.description, issue.resolution,
+      issue.dateOccurred, issue.dateResolved, issue.status, issue.author,
+      ...issue.components, ...issue.labels.map(l => l.name),
+    ].some(f => String(f || '').toLowerCase().includes(q));
+  });
+
+  const rank = { open: 0, bandaid: 1, resolved: 2, closed: 3 };
+  issues = issues.sort((a, b) => {
+    const diff = rank[statusKind(a.status)] - rank[statusKind(b.status)];
+    if (diff !== 0) return diff;
+    return b.dateOccurred.localeCompare(a.dateOccurred);
+  });
+
+  body.innerHTML = '';
+  if (!issues.length) {
+    body.innerHTML = '<div style="color:var(--text-dim);font-style:italic;font-size:13px;padding:40px 0;text-align:center;">No issues match your search.</div>';
+    return;
+  }
+
+  issues.forEach(issue => {
+    const card = document.createElement('div');
+    card.className = 'issue-card';
+    card.id = 'issue-' + issue._id;
+
+    const header = document.createElement('div');
+    header.className = 'issue-card-header';
+    header.appendChild(makeStatusBadge(issue.status));
+
+    const num = document.createElement('a');
+    num.className = 'issue-number';
+    num.href = issue.url;
+    num.target = '_blank';
+    num.rel = 'noopener';
+    num.textContent = '#' + issue.number;
+    header.appendChild(num);
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'issue-title';
+    titleEl.textContent = issue.title;
+    header.appendChild(titleEl);
+
+    const dates = document.createElement('div');
+    dates.className = 'issue-dates';
+    if (issue.dateOccurred) dates.innerHTML += 'Opened: ' + escHtml(issue.dateOccurred);
+    if (issue.dateResolved) dates.innerHTML += '<br>Closed: ' + escHtml(issue.dateResolved);
+    header.appendChild(dates);
+    card.appendChild(header);
+
+    if (issue.description) {
+      const d = document.createElement('div');
+      d.innerHTML = '<div class="issue-section-label">Description</div><div class="issue-text">' + escHtml(issue.description) + '</div>';
+      card.appendChild(d);
+    }
+    if (issue.resolution) {
+      const r = document.createElement('div');
+      r.innerHTML = '<div class="issue-section-label">Resolution</div><div class="issue-text">' + escHtml(issue.resolution) + '</div>';
+      card.appendChild(r);
+    }
+    if (issue.components.length) {
+      const cw = document.createElement('div');
+      cw.innerHTML = '<div class="issue-section-label">Components</div>';
+      const chips = document.createElement('div');
+      chips.className = 'issue-components';
+      issue.components.forEach(compStr => {
+        const { node, fuzzy } = matchComponent(compStr);
+        const chip = document.createElement('span');
+        chip.className = 'issue-comp-chip' + (fuzzy ? ' fuzzy' : '');
+        chip.textContent = compStr;
+        if (node) {
+          chip.style.borderColor = node.color;
+          chip.style.color = node.color;
+          chip.title = fuzzy ? 'Approximate match: ' + node.label.replace('\n',' ') : 'Click to open node';
+          chip.addEventListener('click', () => { closeIssuesView(); openPanel(node.id); });
+        } else {
+          chip.style.borderColor = 'var(--text-dim)';
+          chip.style.color = 'var(--text-dim)';
+          chip.style.cursor = 'default';
+          chip.title = 'No matching node found';
+        }
+        chips.appendChild(chip);
+      });
+      cw.appendChild(chips);
+      card.appendChild(cw);
+    }
+    if (issue.labels.length) {
+      const lw = document.createElement('div');
+      lw.className = 'issue-labels';
+      issue.labels.forEach(l => {
+        const chip = document.createElement('span');
+        chip.className = 'issue-label-chip';
+        chip.style.borderColor = '#' + l.color;
+        chip.style.color = '#' + l.color;
+        chip.textContent = l.name;
+        lw.appendChild(chip);
+      });
+      card.appendChild(lw);
+    }
+
+    // Footer: author, comments, link
+    const foot = document.createElement('div');
+    foot.className = 'issue-footer';
+    if (issue.author) {
+      const by = document.createElement('span');
+      by.textContent = 'by ' + issue.author;
+      foot.appendChild(by);
+    }
+    const commentsWrap = document.createElement('div');
+    if (issue.comments) {
+      const cbtn = document.createElement('button');
+      cbtn.className = 'issue-link-btn';
+      cbtn.textContent = `💬 Show ${issue.comments} comment${issue.comments > 1 ? 's' : ''}`;
+      cbtn.addEventListener('click', () => loadIssueComments(issue, commentsWrap, cbtn));
+      foot.appendChild(cbtn);
+    }
+    const link = document.createElement('a');
+    link.href = issue.url;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = '↗ Open / edit on GitHub';
+    foot.appendChild(link);
+    card.appendChild(foot);
+    card.appendChild(commentsWrap);
+
+    body.appendChild(card);
+  });
+}
+
+async function loadIssueComments(issue, wrap, btn) {
+  if (wrap.childElementCount) { wrap.innerHTML = ''; btn.textContent = `💬 Show ${issue.comments} comment${issue.comments > 1 ? 's' : ''}`; return; }
+  btn.textContent = 'Loading…';
+  try {
+    const r = await fetch(`https://api.github.com/repos/${getRepo()}/issues/${issue.number}/comments?per_page=100`,
+      { headers: githubHeaders() });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const comments = await r.json();
+    comments.forEach(c => {
+      const d = document.createElement('div');
+      d.className = 'issue-comment';
+      d.innerHTML = '<div class="issue-comment-meta">' + escHtml((c.user ? c.user.login : '') + ' · ' + (c.created_at || '').slice(0, 10)) +
+        '</div><div class="issue-text">' + escHtml(c.body || '') + '</div>';
+      wrap.appendChild(d);
+    });
+    btn.textContent = '💬 Hide comments';
+  } catch (err) {
+    btn.textContent = 'Could not load comments (' + err.message + ')';
+  }
+}
+
+function escHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+}
+
+function getIssuesForNode(nodeId) {
+  if (!_issuesCache) return [];
+  return _issuesCache.filter(issue =>
+    issue.components.some(c => matchComponent(c).node?.id === nodeId)
+  );
+}
+
+function jumpToIssue(issueId) {
+  openIssuesView();
+  const filter = document.getElementById('issues-filter');
+  if (filter) { filter.value = 'all'; renderIssues(''); }
+  setTimeout(() => {
+    const card = document.getElementById('issue-' + issueId);
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      card.classList.add('highlight');
+      setTimeout(() => card.classList.remove('highlight'), 2000);
+    }
+  }, 150);
+}
+
+// Panel section: issues linked to this node + a button to report a new one
+function buildNodeIssuesSection(node) {
+  const isec = document.createElement('div');
+  isec.className = 'section';
+  isec.id = 'panel-issues-section';
+  isec.innerHTML = '<div class="section-label">Related Issues</div>';
+  const icont = document.createElement('div');
+  icont.className = 'section-content';
+
+  const nodeIssues = getIssuesForNode(node.id).sort((a, b) => {
+    const r = { open: 0, bandaid: 1, resolved: 2, closed: 3 };
+    return (r[statusKind(a.status)] - r[statusKind(b.status)]) || b.dateOccurred.localeCompare(a.dateOccurred);
+  });
+  if (!nodeIssues.length) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'font-size:11px;color:var(--text-dim);font-style:italic;';
+    empty.textContent = !getRepo() ? 'No GitHub repository set for issues.'
+      : _issuesCache ? 'No issues logged for this component.' : 'Issues not loaded yet.';
+    icont.appendChild(empty);
+  }
+  nodeIssues.forEach(issue => {
+    const link = document.createElement('div');
+    link.className = 'node-issue-link';
+    link.addEventListener('click', () => jumpToIssue(issue._id));
+    link.appendChild(makeStatusBadge(issue.status, true));
+    const titleEl = document.createElement('span');
+    titleEl.style.cssText = 'font-size:12px;color:var(--text);flex:1;';
+    titleEl.textContent = '#' + issue.number + ' ' + issue.title;
+    const dateEl = document.createElement('span');
+    dateEl.style.cssText = 'font-size:10px;color:var(--text-dim);font-family:Space Mono,monospace;';
+    dateEl.textContent = issue.dateOccurred || '';
+    link.appendChild(titleEl);
+    link.appendChild(dateEl);
+    icont.appendChild(link);
+  });
+
+  const rep = document.createElement('button');
+  rep.className = 'report-issue-btn';
+  rep.textContent = '＋ Report an issue with this component (GitHub)';
+  rep.addEventListener('click', () => newIssue(node.label.replace(/\n/g, ' ')));
+  icont.appendChild(rep);
+
+  isec.appendChild(icont);
+  return isec;
+}
+
+
+function refreshPanelIssues() {
+  const old = document.getElementById('panel-issues-section');
+  const node = activeNode && NODES.find(n => n.id === activeNode);
+  if (old && node) old.replaceWith(buildNodeIssuesSection(node));
+}
+
+
+// ── SYSTEM SETUP ─────────────────────────────────────────────────────────────
+//
+// Data model: SETUP_STEPS is an array of items. Each item is either:
+//   { type: 'step', text: '...', level?: 0|1 }                 - a top-level step
+//   { type: 'section', name: '...', note?: '...', collapsed?: true,
+//     steps: [ { text: '...', level?: 0|1 }, ... ] }            - a collapsible group
+// level 1 = sub-step, shown indented under the step above it.
+// collapsed = the section starts collapsed (optional / experiment-specific parts).
+//
+// Step text (and section notes) may contain:
+//   [[nodeId|LABEL]]     component tag: a chip that opens the node      (type #)
+//   {{nodeId:fieldKey}}  live value of a node's field, e.g. a software
+//                        version, so the checklist always shows what
+//                        the map says                                    (type $)
+// If the node/field no longer exists, the chip is shown in red.
+
+let SETUP_STEPS = Array.isArray(SYSTEM_DATA.setup) ? SYSTEM_DATA.setup : [];
+
+const SETUP_TOKEN_RE = /(\[\[[^|\[\]]+\|(?:[^\[\]]|\[[^\[\]]*\])*\]\]|\{\{[^{}:]+:[^{}]+\}\})/g;
+const SETUP_NODE_RE  = /^\[\[([^|\[\]]+)\|(.*)\]\]$/;
+const SETUP_FIELD_RE = /^\{\{([^{}:]+):([^{}]+)\}\}$/;
+
+// ── RENDER HELPERS ────────────────────────────────────────────────────────────
+
+function makeFieldChip(nodeId, fieldKey) {
+  const node  = NODES.find(n => n.id === nodeId);
+  const field = node && node.fields.find(f => f.key === fieldKey);
+  const chip  = document.createElement('span');
+  chip.className = 'setup-field-chip' + (field ? '' : ' broken');
+  if (field) {
+    const value = (field.value || '').trim();
+    chip.textContent = value ? value.split('\n')[0] : '(empty - fill in ' + field.label + ')';
+    chip.style.borderColor = node.color;
+    chip.style.color = node.color;
+    chip.style.background = node.color + '14';
+    chip.title = node.label.replace('\n', ' ') + ' › ' + field.label + ' (live from the map) - click to open';
+    chip.addEventListener('click', e => { e.stopPropagation(); openPanel(node.id); closeSetupModal(); });
+  } else {
+    chip.textContent = node ? 'missing field' : 'deleted component';
+    chip.title = node ? ('Field "' + fieldKey + '" no longer exists on ' + node.label.replace('\n', ' ')) : 'Component no longer exists';
+  }
+  return chip;
+}
+
+// Parse a step text string into DOM nodes (plain text + chips)
+function renderStepText(rawText, checked) {
+  const container = document.createElement('span');
+  container.className = 'setup-step-text' + (checked ? ' checked' : '');
+  String(rawText || '').split(SETUP_TOKEN_RE).forEach(part => {
+    if (!part) return;
+    let m = part.match(SETUP_NODE_RE);
+    if (m) {
+      const nodeId = m[1], label = m[2];
+      const node = NODES.find(n => n.id === nodeId);
+      const chip = document.createElement('span');
+      chip.className = 'setup-node-chip' + (node ? '' : ' broken');
+      if (node) {
+        chip.style.borderColor = node.color;
+        chip.style.color = node.color;
+        const dot = document.createElement('span');
+        dot.className = 'setup-node-chip-dot';
+        dot.style.background = node.color;
+        chip.appendChild(dot);
+        chip.addEventListener('click', e => { e.stopPropagation(); openPanel(node.id); closeSetupModal(); });
+      }
+      chip.appendChild(document.createTextNode(node ? node.label.replace('\n',' ') : label + ' (deleted)'));
+      chip.title = node ? ('Open: ' + node.label.replace('\n',' ')) : 'Component no longer exists';
+      container.appendChild(chip);
+      return;
+    }
+    m = part.match(SETUP_FIELD_RE);
+    if (m) { container.appendChild(makeFieldChip(m[1], m[2])); return; }
+    container.appendChild(document.createTextNode(part));
+  });
+  return container;
+}
+
+// Plain-text version of a step (for export)
+function setupPlainText(text) {
+  return String(text || '').replace(SETUP_TOKEN_RE, tok => {
+    let m = tok.match(SETUP_NODE_RE);
+    if (m) {
+      const node = NODES.find(n => n.id === m[1]);
+      return '[' + (node ? node.label.replace('\n',' ') : m[2]) + ']';
+    }
+    m = tok.match(SETUP_FIELD_RE);
+    if (m) {
+      const node  = NODES.find(n => n.id === m[1]);
+      const field = node && node.fields.find(f => f.key === m[2]);
+      return field ? '"' + ((field.value || '').trim() || '(not yet filled)') + '"' : '(missing value)';
+    }
+    return tok;
+  });
+}
+
+// ── VIEW MODE ─────────────────────────────────────────────────────────────────
+
+// Track checkbox + collapse state for this session only (never saved)
+let _setupSessionState = {};
+let _setupCollapsedState = {};
+
+function renderSetupView() {
+  const body = document.getElementById('setup-modal-body');
+  const scroll = body.scrollTop;
+  body.innerHTML = '';
+
+  if (SETUP_STEPS.length === 0) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'color:var(--text-dim);font-size:12px;font-style:italic;padding:20px 0;text-align:center;';
+    empty.textContent = 'No setup steps yet. Click Edit to add steps.';
+    body.appendChild(empty);
+    return;
+  }
+
+  SETUP_STEPS.forEach((item, idx) => {
+    if (item.type === 'section') {
+      const sec = document.createElement('div');
+      sec.className = 'setup-section';
+      sec.style.marginBottom = '4px';
+
+      const hdr = document.createElement('div');
+      hdr.className = 'setup-section-header';
+      const toggle = document.createElement('span');
+      toggle.className = 'setup-section-toggle';
+      toggle.textContent = '▾';
+      const name = document.createElement('span');
+      name.className = 'setup-section-name';
+      name.textContent = item.name || 'Section';
+      const count = document.createElement('span');
+      count.className = 'setup-section-count';
+      hdr.appendChild(toggle);
+      hdr.appendChild(name);
+      hdr.appendChild(count);
+
+      const secBody = document.createElement('div');
+      secBody.className = 'setup-section-body';
+      const collapsed = (idx in _setupCollapsedState) ? _setupCollapsedState[idx] : !!item.collapsed;
+      secBody.classList.toggle('collapsed', collapsed);
+      toggle.classList.toggle('collapsed', collapsed);
+
+      hdr.addEventListener('click', () => {
+        const c = secBody.classList.toggle('collapsed');
+        toggle.classList.toggle('collapsed', c);
+        _setupCollapsedState[idx] = c;
+      });
+
+      if (item.note) {
+        const note = renderStepText(item.note, false);
+        note.className = 'setup-section-note';
+        secBody.appendChild(note);
+      }
+      (item.steps || []).forEach((step, si) => {
+        secBody.appendChild(makeViewStepRow(step, `${idx}-${si}`));
+      });
+
+      sec.appendChild(hdr);
+      sec.appendChild(secBody);
+      body.appendChild(sec);
+    } else {
+      body.appendChild(makeViewStepRow(item, `${idx}`));
+    }
+  });
+  updateSetupCounts();
+  body.scrollTop = scroll;
+}
+
+function makeViewStepRow(step, key) {
+  const row = document.createElement('div');
+  row.className = 'setup-step-row' + (step.level === 1 ? ' level-1' : '');
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.className = 'setup-checkbox';
+  cb.id = 'setup-cb-' + key;
+  cb.checked = _setupSessionState[key] || false;
+
+  const textSpan = renderStepText(step.text || '', cb.checked);
+  cb.addEventListener('change', () => {
+    _setupSessionState[key] = cb.checked;
+    textSpan.className = 'setup-step-text' + (cb.checked ? ' checked' : '');
+    updateSetupCounts();
+    // Do NOT call markDirty - session-only
+  });
+  row.appendChild(cb);
+  row.appendChild(textSpan);
+  return row;
+}
+
+function updateSetupCounts() {
+  document.querySelectorAll('#setup-modal-body .setup-section').forEach(sec => {
+    const boxes = sec.querySelectorAll('.setup-checkbox');
+    const done  = Array.from(boxes).filter(b => b.checked).length;
+    const count = sec.querySelector('.setup-section-count');
+    if (!count) return;
+    count.textContent = boxes.length ? `${done}/${boxes.length}` : '';
+    count.classList.toggle('done', boxes.length > 0 && done === boxes.length);
+  });
+}
+
+function resetSetupChecks() {
+  _setupSessionState = {};
+  renderSetupView();
+}
+
+// ── MODAL OPEN/CLOSE ──────────────────────────────────────────────────────────
+
+function openSetupModal() {
+  document.getElementById('setup-overlay').classList.remove('hidden');
+  document.getElementById('setup-edit-btn').classList.remove('hidden');
+  document.getElementById('setup-reset-btn').classList.remove('hidden');
+  document.getElementById('setup-save-edit-btn').classList.add('hidden');
+  _setupEditMode = false;
+  renderSetupView();
+}
+
+function closeSetupModal() {
+  document.getElementById('setup-overlay').classList.add('hidden');
+  // If we were in edit mode, discard (don't save)
+  _setupEditMode = false;
+  closeHashDropdown();
+}
+
+document.getElementById('setup-overlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('setup-overlay')) closeSetupModal();
+});
+
+// ── EDIT MODE ─────────────────────────────────────────────────────────────────
+
+let _setupEditMode = false;
+let _setupEditData = []; // working copy during editing
+
+function enterSetupEditMode() {
+  _setupEditMode = true;
+  _setupEditData = JSON.parse(JSON.stringify(SETUP_STEPS));
+  document.getElementById('setup-edit-btn').classList.add('hidden');
+  document.getElementById('setup-reset-btn').classList.add('hidden');
+  document.getElementById('setup-save-edit-btn').classList.remove('hidden');
+  renderSetupEditMode();
+}
+
+function saveSetupEdit() {
+  // Drop empty steps, normalise levels
+  _setupEditData.forEach(item => {
+    if (item.type === 'section') item.steps = (item.steps || []).filter(s => (s.text || '').trim());
+  });
+  _setupEditData = _setupEditData.filter(item => item.type === 'section' || (item.text || '').trim());
+  SETUP_STEPS = JSON.parse(JSON.stringify(_setupEditData));
+  _setupEditMode = false;
+  document.getElementById('setup-edit-btn').classList.remove('hidden');
+  document.getElementById('setup-reset-btn').classList.remove('hidden');
+  document.getElementById('setup-save-edit-btn').classList.add('hidden');
+  markDirty();
+  renderSetupView();
+}
+
+function renderSetupEditMode() {
+  const body = document.getElementById('setup-modal-body');
+  const scroll = body.scrollTop;
+  body.innerHTML = '';
+
+  const help = document.createElement('div');
+  help.className = 'setup-help';
+  help.innerHTML = 'Type <code>#</code> to tag a component, or <code>$</code> to insert a live field value ' +
+    '(e.g. <code>$scanimage</code> → its version). <code>⇥</code> turns a step into a sub-step of the one above.';
+  body.appendChild(help);
+
+  _setupEditData.forEach((item, idx) => {
+    body.appendChild(item.type === 'section' ? makeEditSection(item, idx) : makeEditTopLevelStep(item, idx));
+  });
+
+  const actions = document.createElement('div');
+  actions.className = 'setup-edit-actions';
+
+  const addTopBtn = document.createElement('button');
+  addTopBtn.className = 'setup-add-toplevel-btn';
+  addTopBtn.textContent = '+ Add Step';
+  addTopBtn.onclick = () => {
+    _setupEditData.push({ type: 'step', text: '' });
+    renderSetupEditMode();
+    const rows = body.querySelectorAll('.setup-step-inp');
+    if (rows.length) rows[rows.length - 1].focus();
+  };
+
+  const addSecBtn = document.createElement('button');
+  addSecBtn.className = 'setup-add-section-btn';
+  addSecBtn.textContent = '+ Add Section';
+  addSecBtn.onclick = () => {
+    _setupEditData.push({ type: 'section', name: 'New Section', steps: [{ text: '' }] });
+    renderSetupEditMode();
+    body.scrollTop = body.scrollHeight;
+  };
+
+  actions.appendChild(addTopBtn);
+  actions.appendChild(addSecBtn);
+  body.appendChild(actions);
+  body.scrollTop = scroll;
+}
+
+function makeIndentBtn(step) {
+  const btn = document.createElement('button');
+  btn.className = 'setup-indent-btn' + (step.level === 1 ? ' on' : '');
+  btn.textContent = step.level === 1 ? '⇤' : '⇥';
+  btn.title = step.level === 1 ? 'Make it a normal step' : 'Make it a sub-step';
+  btn.onclick = () => { step.level = step.level === 1 ? 0 : 1; if (!step.level) delete step.level; renderSetupEditMode(); };
+  return btn;
+}
+
+function makeEditTopLevelStep(item, idx) {
+  const row = document.createElement('div');
+  row.className = 'setup-edit-step-row';
+  row.style.borderBottom = '1px solid var(--border)';
+  row.style.marginBottom = '2px';
+  row.style.borderRadius = '5px';
+  row.style.background = 'var(--surface2)';
+  row.style.padding = '6px 10px';
+  if (item.level === 1) row.style.marginLeft = '28px';
+
+  const drag = document.createElement('span');
+  drag.className = 'setup-drag-handle';
+  drag.textContent = '⠿';
+
+  const upBtn = makeSmallMoveBtn('↑', () => {
+    if (idx === 0) return;
+    [_setupEditData[idx-1], _setupEditData[idx]] = [_setupEditData[idx], _setupEditData[idx-1]];
+    renderSetupEditMode();
+  });
+  const downBtn = makeSmallMoveBtn('↓', () => {
+    if (idx >= _setupEditData.length - 1) return;
+    [_setupEditData[idx], _setupEditData[idx+1]] = [_setupEditData[idx+1], _setupEditData[idx]];
+    renderSetupEditMode();
+  });
+
+  const inp = makeStepInput(item.text || '', val => { _setupEditData[idx].text = val; });
+
+  const del = document.createElement('button');
+  del.className = 'setup-step-del';
+  del.textContent = '✕';
+  del.title = 'Remove step';
+  del.onclick = () => { _setupEditData.splice(idx, 1); renderSetupEditMode(); };
+
+  row.appendChild(drag);
+  row.appendChild(upBtn);
+  row.appendChild(downBtn);
+  row.appendChild(makeIndentBtn(item));
+  row.appendChild(inp);
+  row.appendChild(del);
+  return row;
+}
+
+function makeEditSection(item, secIdx) {
+  const wrap = document.createElement('div');
+  wrap.className = 'setup-edit-section';
+
+  const hdr = document.createElement('div');
+  hdr.className = 'setup-edit-section-header';
+
+  const nameInp = document.createElement('input');
+  nameInp.className = 'setup-edit-section-name';
+  nameInp.value = item.name || '';
+  nameInp.placeholder = 'Section name…';
+  nameInp.addEventListener('input', () => { _setupEditData[secIdx].name = nameInp.value; });
+
+  const collapseOpt = document.createElement('label');
+  collapseOpt.className = 'setup-collapse-opt';
+  collapseOpt.title = 'Start this section collapsed (for optional or experiment-specific parts)';
+  const collapseCb = document.createElement('input');
+  collapseCb.type = 'checkbox';
+  collapseCb.checked = !!item.collapsed;
+  collapseCb.addEventListener('change', () => {
+    if (collapseCb.checked) item.collapsed = true; else delete item.collapsed;
+  });
+  collapseOpt.appendChild(collapseCb);
+  collapseOpt.appendChild(document.createTextNode('COLLAPSED'));
+
+  const upBtn = makeSmallMoveBtn('↑', () => {
+    if (secIdx === 0) return;
+    [_setupEditData[secIdx-1], _setupEditData[secIdx]] = [_setupEditData[secIdx], _setupEditData[secIdx-1]];
+    renderSetupEditMode();
+  });
+  const downBtn = makeSmallMoveBtn('↓', () => {
+    if (secIdx >= _setupEditData.length - 1) return;
+    [_setupEditData[secIdx], _setupEditData[secIdx+1]] = [_setupEditData[secIdx+1], _setupEditData[secIdx]];
+    renderSetupEditMode();
+  });
+
+  const delSec = document.createElement('button');
+  delSec.className = 'setup-edit-section-del';
+  delSec.textContent = '✕';
+  delSec.title = 'Delete section';
+  delSec.onclick = () => {
+    if ((item.steps || []).length > 0 && !confirm('Delete section "' + (item.name || 'this section') + '" and all its steps?')) return;
+    _setupEditData.splice(secIdx, 1);
+    renderSetupEditMode();
+  };
+
+  hdr.appendChild(nameInp);
+  hdr.appendChild(collapseOpt);
+  hdr.appendChild(upBtn);
+  hdr.appendChild(downBtn);
+  hdr.appendChild(delSec);
+  wrap.appendChild(hdr);
+
+  // Optional note shown in italics at the top of the section
+  const noteInp = document.createElement('input');
+  noteInp.className = 'setup-edit-note-inp';
+  noteInp.value = item.note || '';
+  noteInp.placeholder = 'Section note (optional), e.g. "Requires the Suite2p pipeline first"';
+  noteInp.addEventListener('input', () => {
+    if (noteInp.value.trim()) item.note = noteInp.value; else delete item.note;
+  });
+  attachHashAutocomplete(noteInp);
+  wrap.appendChild(noteInp);
+
+  const stepsBody = document.createElement('div');
+  stepsBody.className = 'setup-edit-section-body';
+
+  (item.steps || []).forEach((step, si) => {
+    const row = document.createElement('div');
+    row.className = 'setup-edit-step-row';
+    if (step.level === 1) row.style.paddingLeft = '38px';
+
+    const drag = document.createElement('span');
+    drag.className = 'setup-drag-handle';
+    drag.textContent = '⠿';
+
+    const upS = makeSmallMoveBtn('↑', () => {
+      if (si === 0) return;
+      [item.steps[si-1], item.steps[si]] = [item.steps[si], item.steps[si-1]];
+      renderSetupEditMode();
+    });
+    const downS = makeSmallMoveBtn('↓', () => {
+      if (si >= item.steps.length - 1) return;
+      [item.steps[si], item.steps[si+1]] = [item.steps[si+1], item.steps[si]];
+      renderSetupEditMode();
+    });
+
+    const inp = makeStepInput(step.text || '', val => { _setupEditData[secIdx].steps[si].text = val; });
+
+    const del = document.createElement('button');
+    del.className = 'setup-step-del';
+    del.textContent = '✕';
+    del.onclick = () => { item.steps.splice(si, 1); renderSetupEditMode(); };
+
+    row.appendChild(drag);
+    row.appendChild(upS);
+    row.appendChild(downS);
+    row.appendChild(makeIndentBtn(step));
+    row.appendChild(inp);
+    row.appendChild(del);
+    stepsBody.appendChild(row);
+  });
+
+  wrap.appendChild(stepsBody);
+
+  const addRow = document.createElement('div');
+  addRow.className = 'setup-add-step-row';
+  const addInp = document.createElement('input');
+  addInp.className = 'setup-add-step-inp';
+  addInp.placeholder = 'New step… (# tags a component, $ inserts a field value)';
+  attachHashAutocomplete(addInp);
+  const addBtn = document.createElement('button');
+  addBtn.className = 'setup-add-step-btn';
+  addBtn.textContent = '+ Add';
+  addBtn.onclick = () => {
+    const val = addInp.value.trim();
+    if (!val) return;
+    if (!_setupEditData[secIdx].steps) _setupEditData[secIdx].steps = [];
+    _setupEditData[secIdx].steps.push({ text: val });
+    renderSetupEditMode();
+  };
+  addInp.addEventListener('keydown', e => { if (e.key === 'Enter' && !_hashDropdown) { e.preventDefault(); addBtn.click(); } });
+  addRow.appendChild(addInp);
+  addRow.appendChild(addBtn);
+  wrap.appendChild(addRow);
+
+  return wrap;
+}
+
+function makeSmallMoveBtn(symbol, onclick) {
+  const btn = document.createElement('button');
+  btn.className = 'setup-move-btn';
+  btn.textContent = symbol;
+  btn.onclick = onclick;
+  return btn;
+}
+
+function makeStepInput(initialVal, onchange) {
+  const inp = document.createElement('input');
+  inp.className = 'setup-step-inp';
+  inp.value = initialVal;
+  inp.placeholder = 'Step text… (# tags a component, $ inserts a field value)';
+  inp.addEventListener('input', () => onchange(inp.value));
+  attachHashAutocomplete(inp);
+  return inp;
+}
+
+// ── # / $ AUTOCOMPLETE ────────────────────────────────────────────────────────
+// "#" lists components and inserts [[nodeId|LABEL]];
+// "$" lists component fields and inserts {{nodeId:fieldKey}}.
+
+let _hashDropdown = null;
+let _hashInput = null;
+let _hashStart = -1;
+let _hashActive = -1;
+
+function attachHashAutocomplete(inp) {
+  inp.addEventListener('input', () => handleHashInput(inp));
+  inp.addEventListener('keydown', e => handleHashKeydown(e, inp));
+  inp.addEventListener('blur', () => { setTimeout(closeHashDropdown, 150); });
+}
+
+function handleHashInput(inp) {
+  const before = inp.value.slice(0, inp.selectionStart);
+  const hashIdx = before.lastIndexOf('#');
+  const dolIdx  = before.lastIndexOf('$');
+  const idx = Math.max(hashIdx, dolIdx);
+  if (idx === -1) { closeHashDropdown(); return; }
+  const query = before.slice(idx + 1);
+  if (/\s/.test(query)) { closeHashDropdown(); return; }
+  _hashInput = inp;
+  _hashStart = idx;
+  _hashActive = -1;
+  showHashDropdown(inp, query, idx === dolIdx ? 'field' : 'node');
+}
+
+function showHashDropdown(inp, query, mode) {
+  closeHashDropdown();
+  const q = query.toLowerCase();
+  const options = [];
+  if (mode === 'node') {
+    NODES.filter(n => n.label.replace('\n',' ').toLowerCase().includes(q)).slice(0, 12).forEach(node => {
+      options.push({ color: node.color, text: node.label.replace('\n',' '), value: '',
+        ref: `[[${node.id}|${node.label.replace('\n',' ')}]]` });
+    });
+  } else {
+    NODES.forEach(node => node.fields.forEach(f => {
+      const text = node.label.replace('\n',' ') + ' › ' + f.label;
+      if (text.toLowerCase().includes(q) && options.length < 15) {
+        options.push({ color: node.color, text, value: (f.value || '').split('\n')[0],
+          ref: `{{${node.id}:${f.key}}}` });
+      }
+    }));
+  }
+  if (!options.length) return;
+
+  _hashDropdown = document.createElement('div');
+  _hashDropdown.className = 'setup-hash-dropdown';
+  options.forEach(o => {
+    const opt = document.createElement('div');
+    opt.className = 'setup-hash-option';
+    const dot = document.createElement('span');
+    dot.className = 'setup-hash-dot';
+    dot.style.background = o.color;
+    opt.appendChild(dot);
+    opt.appendChild(document.createTextNode(o.text));
+    if (mode === 'field') {
+      const v = document.createElement('span');
+      v.className = 'setup-hash-value';
+      v.textContent = o.value || '(empty)';
+      opt.appendChild(v);
+    }
+    opt.addEventListener('mousedown', e => { e.preventDefault(); insertSetupRef(o.ref); });
+    _hashDropdown.appendChild(opt);
+  });
+
+  const rect = inp.getBoundingClientRect();
+  _hashDropdown.style.top  = (rect.bottom + 4) + 'px';
+  _hashDropdown.style.left = rect.left + 'px';
+  _hashDropdown.style.maxWidth = Math.max(rect.width, 320) + 'px';
+  document.body.appendChild(_hashDropdown);
+}
+
+function closeHashDropdown() {
+  if (_hashDropdown) { _hashDropdown.remove(); _hashDropdown = null; }
+  _hashActive = -1;
+}
+
+function handleHashKeydown(e, inp) {
+  if (!_hashDropdown) return;
+  const opts = _hashDropdown.querySelectorAll('.setup-hash-option');
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    _hashActive = Math.min(_hashActive + 1, opts.length - 1);
+    opts.forEach((o, i) => o.classList.toggle('active', i === _hashActive));
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    _hashActive = Math.max(_hashActive - 1, 0);
+    opts.forEach((o, i) => o.classList.toggle('active', i === _hashActive));
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    e.stopImmediatePropagation(); // picking a suggestion must not also submit the step
+    const pick = opts[_hashActive >= 0 ? _hashActive : 0];
+    if (pick) pick.dispatchEvent(new MouseEvent('mousedown'));
+  } else if (e.key === 'Escape') {
+    closeHashDropdown();
+  }
+}
+
+function insertSetupRef(ref) {
+  if (!_hashInput) return;
+  const val = _hashInput.value;
+  const pos = _hashInput.selectionStart;
+  const before = val.slice(0, _hashStart);
+  const after  = val.slice(pos);
+  _hashInput.value = before + ref + after;
+  closeHashDropdown();
+  _hashInput.dispatchEvent(new Event('input'));
+  closeHashDropdown();
+  const newPos = before.length + ref.length;
+  _hashInput.setSelectionRange(newPos, newPos);
+  _hashInput.focus();
+}
+
+// ── SAVE / EXPORT ─────────────────────────────────────────────────────────────
+function exportSetupSteps() {
+  let out = '';
+  out += '─'.repeat(60) + '\n';
+  out += 'SYSTEM SETUP CHECKLIST / EXPERIMENTAL WORKFLOW\n\n';
+  const stepLine = (step, indent) =>
+    ' '.repeat(indent + (step.level === 1 ? 4 : 0)) + '☐  ' + setupPlainText(step.text) + '\n';
+
+  if (SETUP_STEPS.length === 0) {
+    out += '  (no steps defined)\n';
+  } else {
+    SETUP_STEPS.forEach(item => {
+      if (item.type === 'section') {
+        out += '\n  - ' + (item.name || 'Section') + ' -\n';
+        if (item.note) out += '    (' + setupPlainText(item.note) + ')\n';
+        (item.steps || []).forEach(s => { out += stepLine(s, 4); });
+      } else {
+        out += stepLine(item, 2);
+      }
+    });
+  }
+  return out + '\n';
+}
+
+
+
+// ── DUPLICATE NODE ────────────────────────────────────────────────────────────
+function duplicateNode(nodeId) {
+  const src = NODES.find(n => n.id === nodeId);
+  if (!src) return;
+
+  // Generate a new unique ID based on the source label
+  const base = src.label.toLowerCase().replace(/\s+/g,'_').replace(/[^a-z0-9_]/g,'');
+  const newId = base + '_' + Date.now();
+
+  // Deep-copy fields (values included), cables (connections copied),
+  // and files - but NOT lightNext (light path starts empty on the copy)
+  const newNode = {
+    id:       newId,
+    label:    src.label,
+    sublabel: src.sublabel,
+    color:    src.color,
+    x:        (src.x || 0) + 60,   // offset slightly so it doesn't land on top
+    y:        (src.y || 0) + 60,
+    lightNext: [],                  // intentionally cleared - edit after duplication
+    fields:   (src.fields || []).map(f => ({ key: f.key, label: f.label, value: f.value || '' })),
+    cables:   (src.cables || []).map(c => ({ to: c.to, cableId: c.cableId || '', signal: c.signal || '', connector: c.connector || '' })),
+    files:    (src.files || []).map(f => ({ url: f.url, label: f.label || '' })),
+  };
+
+  NODES.push(newNode);
+  markDirty();
+  buildNetwork();
+  openPanel(newNode.id);
+}
+
+// ── STARTUP MIGRATION: convert any cable.to label refs to node IDs ─────────
+(function migrateCableRefs() {
+  NODES.forEach(n => {
+    (n.cables || []).forEach(c => {
+      if (!c.to) return;
+      // If c.to is already a valid node ID, leave it
+      if (NODES.find(x => x.id === c.to)) return;
+      // Otherwise try to find node by label and convert to ID
+      const match = NODES.find(x =>
+        x.label.replace('\n',' ').toLowerCase() === c.to.toLowerCase() ||
+        x.label.toLowerCase() === c.to.toLowerCase()
+      );
+      if (match) c.to = match.id;
+    });
+  });
+})();
+
+// ── INIT ───────────────────────────────────────────────────────────────────
+
+document.getElementById('modal-create-btn').addEventListener('click', commitAddNode);
+updateHeader();
+document.getElementById('issues-repo').value = getRepo();
+document.getElementById('issues-system').value = SYSTEM_NAME;
+buildNetwork();
+initHistory();
+fetchIssuesSilent();
+
+
+</script>
+</body></html>

@@ -1,0 +1,39 @@
+name: System issue
+description: Log a hardware, optical, alignment or software problem with the system.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue appears in the System Map's **⚠ Issues** view and in the panel of every component listed below.
+        Use the component names exactly as they appear on the map's nodes (open **⊞ All components** in the map to copy them).
+        Status: an open issue is **Open**; add the label `band-aid` if a temporary workaround is in place; close it once it is **Resolved**.
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Which system this is about, exactly as named in its System Map (e.g. Ranson 2P Holographic Mesoscope). Filled in automatically when you report from the map.
+      placeholder: Ranson 2P Holographic Mesoscope
+    validations:
+      required: true
+  - type: input
+    id: components
+    attributes:
+      label: Components
+      description: Comma-separated node labels from the System Map. Leave blank if unknown or not component-specific.
+      placeholder: PMT GREEN, SCANIMAGE
+    validations:
+      required: false
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: How the problem showed up, what was running at the time, and any relevant context.
+    validations:
+      required: true
+  - type: textarea
+    id: resolution
+    attributes:
+      label: Resolution
+      description: What fixed it, or the current workaround. You can fill this in later by editing the issue, or add it as a comment before closing.
+    validations:
+      required: false
