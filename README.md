@@ -19,12 +19,14 @@ The code (`index.html`) and each system's data (`system-data.js`) are separate f
 | File | What it is | Who changes it |
 |------|------------|----------------|
 | `index.html` | The map: all the code, no system data | This (main) repository only |
-| `system-data.js` | One system's data: nodes, light paths, cables, documents, setup checklist, system name, GitHub repository for issues | The lab that owns the system (its fork) |
+| `system-data.js` | One system's data: nodes, light paths, cables, documents, setup checklist, system name, GitHub repository for issues, and the history of its changes | The lab that owns the system (its fork) |
 | `.github/ISSUE_TEMPLATE/system-issue.yml` | The form used to log issues on GitHub | This repository |
 
 This main repository has **no `system-data.js`**, so `index.html` opens an empty map, ready to describe a new system.
 
 **Opening a map:** put `index.html` and `system-data.js` in the same folder (e.g. download or clone the repository) and open `index.html` in a web browser (Chrome or Edge recommended, see *Saving*). No server or installation is needed. The page loads D3.js from a CDN, so the first opening on each computer needs internet access.
+
+**Viewing another system:** click **Open** in the header and choose a data file (`.js` or `.txt`), e.g. one sent by another lab. Any copy of the map can show any system. See *Sending a system to another lab*.
 
 **Starting a new system:** open `index.html` without a `system-data.js`, click **New system** in the header to name it, add nodes, then **Save data ↓** to create `system-data.js`.
 
@@ -150,7 +152,28 @@ Paste a URL (Google Drive, SharePoint, OneDrive) or a local file path. Give it a
 
 **↶ Undo** and **↷ Redo** in the header (or **Ctrl+Z** and **Ctrl+Y**, **Cmd** on a Mac; Ctrl+Shift+Z also redoes) step back and forward through every change to the data: field text, cables, light path connections, path starts, documents, adding, editing, duplicating and deleting nodes, and saved checklist edits. Typing is grouped, so a burst of typing is undone in one step. Moving nodes around the layout is not recorded, and undoing never moves the layout.
 
-While the cursor is inside a text field, Ctrl+Z is left to the browser's own text undo; use the header buttons to undo map changes from there. The history lasts for the browser session only (it is not saved into the file).
+While the cursor is inside a text field, Ctrl+Z is left to the browser's own text undo; use the header buttons to undo map changes from there. The undo steps last for the browser session only. The permanent record of changes is the *Change history*, below.
+
+---
+
+
+# Change history
+
+Every **Save data** that changes the system adds an entry to the history inside `system-data.js`: the date and time, what changed (components, fields, cables, light path, documents, checklist), and optionally why and who. The record stays with the file wherever it goes.
+
+Click **◷ History** in the header to:
+- **Read the changes**, newest first, and search them by component, field, note or person
+- **View** the system as it was after any save
+- **View a day**: choose a date and click **View that day** to see the system as it was at the end of that day
+
+While an earlier version is on screen, an orange bar shows which one it is. The map, the component panels, the checklist and the light paths all show that version, and nothing can be edited. **← Older** and **Newer →** step through the versions, keeping the same component open. **Back to current** returns to the present, including any unsaved edits.
+
+**What to know**
+- One save is one entry, dated when it was saved. Save after each real change to the system, so that the dates mean something.
+- The record starts at the first version saved with v31.0 or later. For an older file, that is the version it held when it was opened.
+- Moving nodes around the layout is not recorded. Issues are not part of the history: they show their current state from GitHub.
+- **Removed information stays in the history.** A password that was saved once can still be read there after you delete it from the component. Never put private information in the map.
+- Edit the system only through the map. If `system-data.js` is edited by hand, or two people's versions are merged by hand, earlier versions may be rebuilt incorrectly. Pull before editing.
 
 ---
 
@@ -294,11 +317,23 @@ Click **Save data ↓** in the header. This writes **`system-data.js`**, the onl
 
 Each save increases the data **revision** shown in the header (`data rev 12`). The file is plain, pretty-printed text, so on GitHub every change shows up as a readable diff.
 
-The saved data includes the nodes, the setup checklist, the system name and the GitHub repository for issues. It never includes a GitHub token, the undo history or the ticked checklist steps.
+Before saving, a small window lists the changes that will be recorded in the *Change history*. You can add why they were made and your name (remembered in that browser), or just press **Enter**.
+
+The saved data includes the nodes, the setup checklist, the system name, the GitHub repository for issues and the change history. It never includes a GitHub token, the undo steps or the ticked checklist steps.
 
 If you close the browser tab with unsaved changes, the browser asks if you're sure you want to leave without saving.
 
 **Standalone copy:** **Export → Standalone map** downloads one self-contained `.html` file with code and data together, to send to someone or keep offline. It is a snapshot; saving from it still writes a `system-data.js`.
+
+
+## Sending a system to another lab
+
+1. Click **Export → System data file**. This downloads `<system-name>_system_data.txt`, with the whole system and its history. It has the same contents as `system-data.js`, but as `.txt`, because some e-mail services (e.g. [Gmail](https://support.google.com/mail/answer/6590)) block `.js` attachments.
+2. The other lab opens their own `index.html`, clicks **Open** and chooses the file. Nothing in their own system changes. Reloading the page brings their system back.
+
+To make it the system that a folder or fork opens by default, rename the file to `system-data.js` and put it next to `index.html`.
+
+A file opened with **Open** is only read as data, never run as code. A `system-data.js` placed next to `index.html` is run by the browser as a script, so for files from people you do not know, use **Open**.
 
 ---
 
@@ -332,9 +367,9 @@ Because the lab's fork only ever adds or changes `system-data.js`, and the main 
 
 # Version control
 
-There are two separate numbers, both shown in the header (`v30.0 · data rev 12`):
+There are two separate numbers, both shown in the header (`v31.0 · data rev 12`):
 
-- **Code version** (`const VERSION` at the top of the script in `index.html`): changed by hand in the main repository whenever the code changes. Use `vMAJOR.MINOR`, e.g. `v30.1` for small fixes, `v31.0` for larger changes.
+- **Code version** (`const VERSION` at the top of the script in `index.html`): changed by hand in the main repository whenever the code changes. Use `vMAJOR.MINOR`, e.g. `v31.1` for small fixes, `v32.0` for larger changes.
 - **Data revision** (`revision` in `system-data.js`): increases automatically on every **Save data**.
 
 Git keeps the full history of both files, so file names no longer carry version numbers: the files are always `index.html` and `system-data.js`. `system-data.js` also records which code version saved it (`savedWith`) and when (`savedAt`).
@@ -344,12 +379,13 @@ Git keeps the full history of both files, so file names no longer carry version 
 
 # Exporting all information as plain text and csv
 
-Click Export in the header. A small dialog appears with four options:
+Click Export in the header. A small dialog appears with five options:
 
 - System Map only - downloads `<system-name>_knowledge_export.txt`, a plain-text file with all node details, light path connections, cables, and linked documents. Structured for use as a knowledge base with AI tools or for offline reference
 - Issues Log only - downloads `<system-name>_issues_export.csv`, a CSV of all currently loaded GitHub issues (number, status, title, dates, components, labels, description, resolution, author, link). Requires the issues to have been loaded in the Issues view first
 - Both - downloads both files in sequence (allow multiple downloads in the browser pop-up box)
 - Standalone map - one self-contained `.html` file with code and data (see *Saving*)
+- System data file - the system and its history as `.txt`, to send to another lab (see *Sending a system to another lab*)
 
 For AI-assisted troubleshooting, use Both - paste or upload the .txt and .csv together to give the AI full context on both the system architecture and its issue history.
 
@@ -381,6 +417,8 @@ Edit `index.html` in the **main repository** with any text editor (VS Code recom
 **Changes are gone after reopening** - the new `system-data.js` was saved somewhere else (e.g. Downloads) and not moved next to `index.html`.
 
 **"Saved by a newer version" warning** - `system-data.js` was saved with a newer `index.html`. Sync the fork (or download the latest `index.html`) before editing.
+
+**"This version cannot be rebuilt"** - the history in `system-data.js` was edited or cut. The current system is not affected. Older copies of the file are in the fork's git history on GitHub.
 
 **Light path arrows point to the wrong node** - two nodes had the same starting position when the simulation initialised. The arrows are drawn correctly once the simulation spreads the nodes, but the first frame may show them pointing to the wrong place. This resolves itself within a second or two as the simulation runs.
 

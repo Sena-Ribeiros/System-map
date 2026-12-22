@@ -336,6 +336,7 @@
     transition: all 0.2s;
   }
   .export-btn:hover { border-color: var(--accent-optics); color: var(--accent-optics); }
+  .export-btn:disabled, .save-btn:disabled { opacity: 0.3; pointer-events: none; }
 
   /* Legend */
   .legend {
@@ -1454,21 +1455,58 @@
   .path-start-color:disabled { opacity: 0.3; cursor: default; }
   .path-start-hint { font-size: 10px; color: var(--text-dim); font-style: italic; }
 
+  /* ── CHANGE HISTORY ── */
+  .history-banner {
+    display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;
+    flex-shrink: 0; padding: 7px 28px; background: #ffb347; color: #111820; font-size: 13px;
+  }
+  .history-banner button {
+    background: none; border: 1px solid #111820; color: #111820; border-radius: 5px;
+    font-family: 'Space Mono', monospace; font-size: 10px; padding: 4px 10px; cursor: pointer;
+  }
+  .history-banner button:disabled { opacity: 0.35; cursor: default; }
+  .history-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-dim); }
+  .history-input {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 5px; color: var(--text);
+    font-family: 'DM Sans', sans-serif; font-size: 12px; padding: 6px 9px; color-scheme: dark; min-width: 0;
+  }
+  .history-input:focus { outline: none; border-color: var(--accent); }
+  .history-entry { border: 1px solid var(--border); border-radius: 7px; padding: 11px 14px; background: var(--surface2); flex-shrink: 0; }
+  .history-entry-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .history-entry-title { font-size: 13px; color: var(--text); }
+  .history-entry-note { font-size: 13px; color: var(--text); margin-top: 5px; }
+  .history-changes { margin: 7px 0 0 17px; font-size: 12px; line-height: 1.55; color: #94a3b8; overflow-wrap: anywhere; }
+  .history-more { background: none; border: none; color: var(--accent-laser); font-size: 12px; cursor: pointer; margin: 4px 0 0 17px; padding: 0; }
+  .history-message { font-size: 12px; color: var(--text-dim); line-height: 1.5; }
+  .history-message.warning { color: #ffb347; }
+  /* An earlier version is read-only: hide everything that edits */
+  body.viewing-past :is(.add-node-btn, .edit-node-btn, .duplicate-node-btn, .delete-node-btn, .chip-del,
+    .lp-add-btn, .cable-del, .ac-input, .file-item-del, .file-add-row, #setup-edit-btn) { display: none !important; }
+
 </style>
 </head>
 <body>
 <header>
   <div class="logo"><span id="header-title" style="cursor:pointer;color:inherit;" title="Click to rename this system" onclick="renameSystem()">New system</span> <span>// System Map</span> <span id="header-version" style="color:var(--text-dim);font-size:11px;margin-left:8px;"></span></div>
-  <div style="display:flex;align-items:center;gap:8px">
+  <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;white-space:nowrap">
     <button class="history-btn" id="undo-btn" onclick="undo()" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
     <button class="history-btn" id="redo-btn" onclick="redo()" title="Redo (Ctrl+Y)" disabled>↷ Redo</button>
     <span class="header-sep"></span>
     <button class="setup-btn" onclick="openSetupModal()">⏻ Setup</button>
     <button class="issues-btn" id="issues-btn" onclick="openIssuesView()">⚠ Issues<span class="issues-badge" id="issues-badge"></span></button>
+    <button class="export-btn" id="history-open-btn" onclick="openChangeLog()" title="See what changed, and the system as it was at an earlier date">◷ History</button>
+    <button class="export-btn" id="open-data-btn" onclick="chooseDataFile()" title="View another system: open a system data file (.js or .txt)">Open</button>
     <button class="save-btn" onclick="saveData()" title="Write system-data.js (the only file that holds this system's data)">Save data ↓</button>
-    <button class="export-btn" onclick="openExportModal()">Export</button>
+    <button class="export-btn" id="export-btn" onclick="openExportModal()">Export</button>
   </div>
 </header>
+<div class="history-banner hidden" id="history-banner">
+  <span id="history-banner-text"></span>
+  <button id="history-older-btn" onclick="stepPastVersion(-1)">← Older</button>
+  <button id="history-newer-btn" onclick="stepPastVersion(1)">Newer →</button>
+  <button onclick="openChangeLog()">All changes</button>
+  <button onclick="leavePastVersion()">Back to current</button>
+</div>
 <div class="layout">
   <div class="canvas-area">
     <svg id="network" viewBox="0 0 1000 620"></svg>
@@ -1568,9 +1606,29 @@
       <button class="export-option-btn" onclick="doExport('issues')">&#9888; Issues Log only <span style="font-size:11px;color:var(--text-dim);display:block;margin-top:2px;">Downloads the GitHub issues as .csv</span></button>
       <button class="export-option-btn" onclick="doExport('both')">&#128230; Both <span style="font-size:11px;color:var(--text-dim);display:block;margin-top:2px;">Downloads both files</span></button>
       <button class="export-option-btn" onclick="doExport('standalone')">&#128190; Standalone map <span style="font-size:11px;color:var(--text-dim);display:block;margin-top:2px;">One .html file with code + data, to send or keep offline</span></button>
+      <button class="export-option-btn" onclick="doExport('data')">&#128206; System data file <span style="font-size:11px;color:var(--text-dim);display:block;margin-top:2px;">This system as .txt, with its history, to send to another lab</span></button>
     </div>
     <div class="export-modal-footer">
       <button class="export-cancel-btn" onclick="closeExportModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+<div class="setup-overlay hidden" id="changelog-overlay">
+  <div class="setup-modal">
+    <div class="setup-modal-header">
+      <span class="setup-modal-title">CHANGE HISTORY</span>
+      <div class="setup-modal-header-actions"><button class="setup-close-btn" onclick="closeChangeLog()">✕</button></div>
+    </div>
+    <div class="setup-modal-body" id="changelog-body"></div>
+  </div>
+</div>
+<div class="export-modal-overlay hidden" id="save-overlay">
+  <div class="export-modal" style="width:480px;max-width:92vw;">
+    <div class="export-modal-header">SAVE SYSTEM DATA</div>
+    <div class="export-modal-body" id="save-body"></div>
+    <div class="export-modal-footer" style="gap:8px;">
+      <button class="export-cancel-btn" onclick="closeSaveDialog()">Cancel</button>
+      <button class="save-btn" id="save-confirm-btn" onclick="confirmSave()">Save</button>
     </div>
   </div>
 </div>
@@ -1578,16 +1636,17 @@
 <script>window.SYSTEM_DATA = null;</script>
 <script src="system-data.js"></script>
 <script>
-const VERSION = 'v30.0';   // version of the CODE (this file, from the main repository)
+const VERSION = 'v31.0';   // version of the CODE (this file, from the main repository)
 
 // ── SYSTEM DATA ──────────────────────────────────────────────────────────────
 // Everything about one particular system lives in system-data.js, next to this
 // file. It sets  window.SYSTEM_DATA = { format, revision, systemName, githubRepo,
-// nodes, setup }  and is the only file that "Save data" writes.
+// nodes, setup, history }  and is the only file that "Save data" writes.
 // This file holds code only, so a lab's copy (fork) can take code updates from the
 // main repository without merge conflicts. Without system-data.js the map opens
 // empty, ready to describe a new system.
-const DATA_FORMAT = 1;   // bump (and add a migration below) if the data layout changes
+const DATA_FORMAT = 2;   // bump (and add a migration below) if the data layout changes
+                         // 2 (v31.0): added "history", the record of saved changes
 const SYSTEM_DATA = migrateSystemData(window.SYSTEM_DATA);
 let DATA_REVISION = SYSTEM_DATA.revision || 0;
 
@@ -1596,14 +1655,18 @@ let DATA_REVISION = SYSTEM_DATA.revision || 0;
 //              issues whose "System" matches (empty = show every issue).
 let GITHUB_REPO = SYSTEM_DATA.githubRepo || '';
 let SYSTEM_NAME = SYSTEM_DATA.systemName || '';
+// CHANGE_LOG: one entry per save that changed the system (see CHANGE HISTORY).
+let CHANGE_LOG = SYSTEM_DATA.history || [];
 
 function migrateSystemData(d) {
-  if (!d || typeof d !== 'object') return { nodes: [], setup: [] };
+  if (!d || typeof d !== 'object') return { nodes: [], setup: [], history: [] };
   if ((d.format || 1) > DATA_FORMAT) {
     alert('system-data.js was saved by a newer version of the System Map (data format ' + d.format +
           '). Update index.html from the main repository before editing, or changes may be lost.');
   }
-  // Future layout changes: upgrade older formats here, e.g. if (d.format === 1) { ...; d.format = 2; }
+  // Layout changes: upgrade older formats here.
+  // Format 1 had no history: the record starts from the version in the file.
+  if (!Array.isArray(d.history)) d.history = [];
   return d;
 }
 
@@ -1636,6 +1699,7 @@ let _simulation = null; // current D3 simulation - stopped before rebuild
 // markDirty() records an undo step immediately. Pass 'typing' from text inputs:
 // keystrokes are then grouped and recorded once typing pauses.
 function markDirty(kind) {
+  if (_past) return;   // an earlier version is on screen: read-only
   hasUnsavedChanges = true;
   if (kind === 'typing') {
     clearTimeout(_historyTimer);
@@ -1652,7 +1716,8 @@ window.addEventListener('beforeunload', (e) => {
 });
 
 // ── UNDO / REDO ────────────────────────────────────────────────────────────
-// Snapshot history of the document data (nodes + setup checklist).
+// Snapshot history of the document data (nodes + setup checklist), for this
+// session only. The record kept in system-data.js is CHANGE HISTORY, below.
 // Node positions are kept outside the snapshot's identity, so dragging the layout
 // never creates undo steps, and undoing never makes the layout jump around.
 const HISTORY_LIMIT = 200;
@@ -1715,11 +1780,12 @@ function initHistory() {
 function updateHistoryButtons() {
   const u = document.getElementById('undo-btn');
   const r = document.getElementById('redo-btn');
-  if (u) u.disabled = _historyIdx <= 0;
-  if (r) r.disabled = _historyIdx >= _history.length - 1;
+  if (u) u.disabled = !!_past || _historyIdx <= 0;
+  if (r) r.disabled = !!_past || _historyIdx >= _history.length - 1;
 }
 
 function undo() {
+  if (_past) return;
   if (_historyTimer) commitHistory();
   if (_historyIdx <= 0) return;
   _historyIdx--;
@@ -1727,6 +1793,7 @@ function undo() {
 }
 
 function redo() {
+  if (_past) return;
   if (_historyTimer) commitHistory();
   if (_historyIdx >= _history.length - 1) return;
   _historyIdx++;
@@ -1778,7 +1845,7 @@ function systemSlug() {
   return (SYSTEM_NAME || 'system').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'system';
 }
 
-function buildSystemData(revision) {
+function buildSystemData(revision, log) {
   return {
     format:     DATA_FORMAT,
     revision:   revision,
@@ -1788,6 +1855,7 @@ function buildSystemData(revision) {
     githubRepo: GITHUB_REPO,
     nodes:      NODES.map(n => serialiseNode(n, true)),
     setup:      SETUP_STEPS,
+    history:    log,
   };
 }
 
@@ -1833,18 +1901,31 @@ async function writeDataFile(text) {
   return 'download';
 }
 
-async function saveData() {
+// "Save data": shows what will be recorded in the change history, then saves.
+function saveData() {
+  if (_past) return;
   if (_historyTimer) commitHistory();
-  const data = buildSystemData(DATA_REVISION + 1);
+  if (!pendingChange() && !_openedFile) { writeSave(null); return; }   // e.g. only the layout moved
+  openSaveDialog();
+}
+
+async function writeSave(entry) {
+  const log  = entry ? CHANGE_LOG.concat(entry) : CHANGE_LOG;
+  const doc  = currentDoc();
+  const data = buildSystemData(DATA_REVISION + 1, log);
   const how = await writeDataFile(systemDataJs(data));
-  if (how === 'cancelled') return;
+  if (how === 'cancelled') return false;
   DATA_REVISION = data.revision;
+  CHANGE_LOG = log;
+  _savedDoc = doc;
+  _openedFile = null;
   hasUnsavedChanges = false;
   _savedHistoryIdx = _historyIdx;
   updateHeader();
   flashSaveStatus(how === 'file'
     ? 'Saved system-data.js (rev ' + DATA_REVISION + ')'
     : 'Downloaded system-data.js (rev ' + DATA_REVISION + ') - move it next to index.html');
+  return true;
 }
 
 function flashSaveStatus(msg) {
@@ -1862,8 +1943,24 @@ function downloadStandalone() {
   const scriptEl = Array.from(document.querySelectorAll('script:not([src])'))
     .find(s => s.textContent.includes('const VERSION'));
   if (!scriptEl) { alert('Could not locate the map code.'); return; }
-  const html = buildStaticHtml(scriptEl.textContent, systemDataJs(buildSystemData(DATA_REVISION)));
+  const html = buildStaticHtml(scriptEl.textContent, systemDataJs(copyOfData()));
   downloadText(html, systemSlug() + '_system_map_standalone.html', 'text/html');
+}
+
+// Data for a copy that leaves this map (standalone map, .txt to send). Changes not
+// saved yet are recorded in the copy, so its history always matches its contents.
+function copyOfData() {
+  if (_historyTimer) commitHistory();
+  const entry = pendingChange();
+  if (!entry) return buildSystemData(DATA_REVISION, CHANGE_LOG);
+  entry.note = 'Copy exported before these changes were saved in the original file';
+  return buildSystemData(DATA_REVISION + 1, CHANGE_LOG.concat(entry));
+}
+
+// The system data as .txt: same contents as system-data.js, but e-mail services
+// that block .js attachments let it through. "Open" reads both.
+function downloadDataCopy() {
+  downloadText(systemDataJs(copyOfData()), systemSlug() + '_system_data.txt', 'text/plain');
 }
 
 // Clean page skeleton: clone <body>, empty dynamic containers, close overlays,
@@ -1875,11 +1972,13 @@ function buildStaticHtml(scriptContent, dataJs) {
 
   body.querySelectorAll('script, .ac-dropdown, .setup-hash-dropdown').forEach(e => e.remove());
   ['#network', '#legend', '#path-legend', '#panel-body', '#panel-tag', '#panel-title',
-   '#issues-body', '#issues-status', '#modal-body', '#all-nodes-body', '#setup-modal-body']
+   '#issues-body', '#issues-status', '#modal-body', '#all-nodes-body', '#setup-modal-body',
+   '#changelog-body', '#save-body']
     .forEach(sel => { const e = body.querySelector(sel); if (e) { e.innerHTML = ''; e.removeAttribute('style'); } });
   body.querySelector('#panel')?.classList.remove('open');
   body.querySelector('#modal-backdrop')?.classList.remove('open');
-  ['#issues-overlay', '#setup-overlay', '#export-modal-overlay', '#all-nodes-panel', '#path-legend', '#setup-save-edit-btn']
+  ['#issues-overlay', '#setup-overlay', '#export-modal-overlay', '#all-nodes-panel', '#path-legend', '#setup-save-edit-btn',
+   '#changelog-overlay', '#save-overlay']
     .forEach(sel => body.querySelector(sel)?.classList.add('hidden'));
   ['#setup-edit-btn', '#setup-reset-btn'].forEach(sel => body.querySelector(sel)?.classList.remove('hidden'));
   body.querySelectorAll('.node-group.active, .node-group.path-dim').forEach(e => e.classList.remove('active', 'path-dim'));
@@ -1903,16 +2002,529 @@ ${scriptContent}
 </body></html>`;
 }
 
+// ── CHANGE HISTORY (kept in system-data.js) ──────────────────────────────────
+// Every save that changes the system adds one entry to CHANGE_LOG ("history" in
+// system-data.js), oldest first:
+//   { revision, savedAt, savedWith, by?, note?,
+//     changes: [ readable lines ],
+//     undo?:   what to put back to get the version before this save }
+// Only the differences are stored, so the file stays small. An earlier version is
+// rebuilt from the last saved one by applying "undo" backwards, entry by entry.
+// The first entry has no "undo": it is where the record starts.
+//   undo = { remove: [node ids], restore: [{ at, node }], set: { nodeId: { key: old } },
+//            setup, systemName, githubRepo }      (only the parts that changed)
+// A changed list (fields, cables, setup...) is stored as { at, drop, items }: at
+// position "at", replace "drop" items with "items". null = the key did not exist.
+// Moving nodes around the layout is not a change to the system and is not recorded.
+const AUTHOR_KEY = 'systemMapAuthor';   // your name, remembered in this browser
+let _savedDoc   = null;   // the system as last saved (or opened)
+let _past       = null;   // set while an earlier version is on screen: { index, doc, live }
+let _openedFile = null;   // name of the file, if this system came from "Open"
+let _loadedData = SYSTEM_DATA;   // the data file as loaded
+
+function currentDoc() {
+  return JSON.parse(JSON.stringify({
+    systemName: SYSTEM_NAME,
+    githubRepo: GITHUB_REPO,
+    nodes: NODES.map(n => serialiseNode(n, true)),
+    setup: SETUP_STEPS,
+  }));
+}
+
+function initChangeLog() {
+  _savedDoc = currentDoc();
+  // A file from before the history existed: its current version is the starting point.
+  if (!CHANGE_LOG.length && (NODES.length || SETUP_STEPS.length)) {
+    CHANGE_LOG = [{
+      revision:  DATA_REVISION,
+      savedAt:   _loadedData.savedAt || new Date().toISOString(),
+      savedWith: _loadedData.savedWith || '',
+      changes:   ['Start of the recorded history: ' + NODES.length + ' components'],
+    }];
+  }
+}
+
+const sameData = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// How to turn the newer list back into the older one
+function listUndo(older, newer) {
+  let at = 0;
+  while (at < older.length && at < newer.length && sameData(older[at], newer[at])) at++;
+  let end = 0;
+  while (end < older.length - at && end < newer.length - at &&
+         sameData(older[older.length - 1 - end], newer[newer.length - 1 - end])) end++;
+  return { at, drop: newer.length - at - end, items: older.slice(at, older.length - end) };
+}
+
+function applyListUndo(list, u) {
+  const out = list.slice();
+  out.splice(u.at, u.drop, ...u.items);
+  return out;
+}
+
+const NODE_LISTS = ['lightNext', 'fields', 'cables', 'files'];
+const NODE_KEYS  = ['label', 'sublabel', 'color', 'pathColor'].concat(NODE_LISTS);
+
+function makeUndo(older, newer) {
+  const undo = {};
+  const oldById = new Map(older.nodes.map(n => [n.id, n]));
+  const newIds  = new Set(newer.nodes.map(n => n.id));
+  const remove  = newer.nodes.filter(n => !oldById.has(n.id)).map(n => n.id);
+  const restore = [];
+  older.nodes.forEach((node, at) => { if (!newIds.has(node.id)) restore.push({ at, node }); });
+  const set = {};
+  newer.nodes.forEach(n => {
+    const o = oldById.get(n.id);
+    if (!o) return;
+    NODE_KEYS.forEach(k => {
+      if (sameData(o[k], n[k])) return;
+      if (!set[n.id]) set[n.id] = {};
+      set[n.id][k] = NODE_LISTS.includes(k) ? listUndo(o[k], n[k]) : (o[k] === undefined ? null : o[k]);
+    });
+  });
+  if (remove.length)  undo.remove = remove;
+  if (restore.length) undo.restore = restore;
+  if (Object.keys(set).length) undo.set = set;
+  if (!sameData(older.setup, newer.setup)) undo.setup = listUndo(older.setup, newer.setup);
+  ['systemName', 'githubRepo'].forEach(k => { if (older[k] !== newer[k]) undo[k] = older[k]; });
+  return Object.keys(undo).length ? undo : null;
+}
+
+function applyUndo(doc, undo) {
+  const gone = new Set(undo.remove || []);
+  doc.nodes = doc.nodes.filter(n => !gone.has(n.id));
+  (undo.restore || []).forEach(r => doc.nodes.splice(r.at, 0, r.node));
+  doc.nodes = doc.nodes.map(n => {
+    const set = (undo.set || {})[n.id];
+    if (!set) return n;
+    const out = Object.assign({}, n);
+    Object.keys(set).forEach(k => {
+      if (NODE_LISTS.includes(k)) out[k] = applyListUndo(out[k] || [], set[k]);
+      else if (set[k] === null) delete out[k];
+      else out[k] = set[k];
+    });
+    return out;
+  });
+  if (undo.setup) doc.setup = applyListUndo(doc.setup, undo.setup);
+  ['systemName', 'githubRepo'].forEach(k => { if (k in undo) doc[k] = undo[k]; });
+}
+
+// The system as it was right after entry number `index` was saved
+function docAtEntry(index) {
+  const doc = JSON.parse(JSON.stringify(_savedDoc));
+  for (let i = CHANGE_LOG.length - 1; i > index; i--) {
+    if (!CHANGE_LOG[i].undo) throw new Error('entry ' + i + ' has no undo data');
+    applyUndo(doc, CHANGE_LOG[i].undo);
+  }
+  return JSON.parse(JSON.stringify(doc));
+}
+
+// Readable list of the differences between two versions
+function describeChanges(older, newer) {
+  const lines = [];
+  const flat  = s => String(s || '').replace(/\s+/g, ' ').trim();
+  const quote = s => { const t = flat(s); return t ? '"' + (t.length > 90 ? t.slice(0, 90) + '…' : t) + '"' : '(empty)'; };
+  const oldById = new Map(older.nodes.map(n => [n.id, n]));
+  const newById = new Map(newer.nodes.map(n => [n.id, n]));
+  const nameOf  = id => { const n = newById.get(id) || oldById.get(id); return n ? flat(n.label) : id; };
+
+  if (older.systemName !== newer.systemName) lines.push('System name: ' + quote(older.systemName) + ' → ' + quote(newer.systemName));
+  if (older.githubRepo !== newer.githubRepo) lines.push('Issues repository: ' + quote(older.githubRepo) + ' → ' + quote(newer.githubRepo));
+  newer.nodes.forEach(n => { if (!oldById.has(n.id)) lines.push('Added component ' + flat(n.label)); });
+  older.nodes.forEach(n => { if (!newById.has(n.id)) lines.push('Removed component ' + flat(n.label)); });
+
+  // Items of one list that are missing from the other (repeated items count)
+  const missing = (list, other) => {
+    const left = other.map(x => JSON.stringify(x));
+    return list.filter(x => { const i = left.indexOf(JSON.stringify(x)); if (i < 0) return true; left.splice(i, 1); return false; });
+  };
+  const cableText = c => nameOf(c.to) + [c.cableId, c.signal, c.connector].filter(Boolean).map(x => ', ' + flat(x)).join('');
+
+  newer.nodes.forEach(n => {
+    const o = oldById.get(n.id);
+    if (!o) return;
+    const before = lines.length;
+    const add = text => lines.push(flat(n.label) + ': ' + text);
+    if (o.label !== n.label)       add('renamed from ' + quote(o.label));
+    if (o.sublabel !== n.sublabel) add('sublabel ' + quote(o.sublabel) + ' → ' + quote(n.sublabel));
+    if (o.color !== n.color)       add('category / colour changed');
+    if (o.pathColor !== n.pathColor) add(!o.pathColor ? 'marked as path start' : !n.pathColor ? 'no longer a path start' : 'path colour changed');
+    const oldFields = new Map(o.fields.map(f => [f.key, f]));
+    const newKeys   = new Set(n.fields.map(f => f.key));
+    n.fields.forEach(f => {
+      const of = oldFields.get(f.key);
+      if (!of) add('field added: ' + f.label + (f.value ? ' = ' + quote(f.value) : ''));
+      else if (of.value !== f.value) add(f.label + ' ' + quote(of.value) + ' → ' + quote(f.value));
+    });
+    o.fields.forEach(f => { if (!newKeys.has(f.key)) add('field removed: ' + f.label + (f.value ? ' (was ' + quote(f.value) + ')' : '')); });
+    missing(o.cables, n.cables).forEach(c => add('cable removed: ' + cableText(c)));
+    missing(n.cables, o.cables).forEach(c => add('cable added: ' + cableText(c)));
+    missing(o.lightNext, n.lightNext).forEach(id => add('light path no longer goes to ' + nameOf(id)));
+    missing(n.lightNext, o.lightNext).forEach(id => add('light path now goes to ' + nameOf(id)));
+    missing(o.files, n.files).forEach(f => add('document removed: ' + (f.label || f.url)));
+    missing(n.files, o.files).forEach(f => add('document added: ' + (f.label || f.url)));
+    if (lines.length === before && NODE_KEYS.some(k => !sameData(o[k], n[k]))) add('order or field names changed');
+  });
+
+  if (!sameData(older.setup, newer.setup)) {
+    const before = lines.length;
+    const texts = setup => [].concat(...setup.map(i => i.type === 'section'
+      ? ['Section ' + (i.name || '')].concat(i.note ? [i.note] : [], (i.steps || []).map(s => s.text)) : [i.text]));
+    const a = texts(older.setup), b = texts(newer.setup);
+    missing(a, b).forEach(t => lines.push('Setup checklist: removed ' + quote(setupPlainText(t))));
+    missing(b, a).forEach(t => lines.push('Setup checklist: added ' + quote(setupPlainText(t))));
+    if (lines.length === before) lines.push('Setup checklist: order or layout changed');
+  }
+  return lines;
+}
+
+// History entry for everything changed since the last save, or null if nothing did
+function pendingChange() {
+  const doc  = currentDoc();
+  const base = { revision: DATA_REVISION + 1, savedAt: new Date().toISOString(), savedWith: VERSION };
+  if (!CHANGE_LOG.length) {   // first save of a new system
+    if (!doc.nodes.length && !doc.setup.length) return null;
+    return Object.assign(base, { changes: ['Start of the recorded history: ' + doc.nodes.length + ' components'] });
+  }
+  const undo = makeUndo(_savedDoc, doc);
+  if (!undo) return null;
+  return Object.assign(base, { changes: describeChanges(_savedDoc, doc), undo });
+}
+
+// ── Save dialog ──
+function divText(className, text) {
+  const d = document.createElement('div');
+  d.className = className;
+  d.textContent = text;
+  return d;
+}
+
+function changesList(lines, limit) {
+  const wrap = document.createElement('div');
+  const ul = document.createElement('ul');
+  ul.className = 'history-changes';
+  const add = t => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); };
+  lines.slice(0, limit).forEach(add);
+  wrap.appendChild(ul);
+  if (lines.length > limit) {
+    const more = document.createElement('button');
+    more.className = 'history-more';
+    more.textContent = 'Show ' + (lines.length - limit) + ' more';
+    more.onclick = () => { lines.slice(limit).forEach(add); more.remove(); };
+    wrap.appendChild(more);
+  }
+  return wrap;
+}
+
+function openSaveDialog() {
+  const body = document.getElementById('save-body');
+  body.innerHTML = '';
+  const entry = pendingChange();
+  if (_openedFile) {
+    body.appendChild(divText('history-message warning', 'This system was opened from ' + _openedFile +
+      '. Save it in its own folder: choosing your own system-data.js would replace your system.'));
+  }
+  if (entry) {
+    body.appendChild(divText('history-message', 'These changes will be recorded in the history:'));
+    const list = changesList(entry.changes, 8);
+    list.style.cssText = 'max-height:220px;overflow-y:auto;';
+    body.appendChild(list);
+    const input = (id, placeholder, value) => {
+      const i = document.createElement('input');
+      i.className = 'history-input';
+      i.id = id;
+      i.placeholder = placeholder;
+      i.value = value;
+      i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); confirmSave(); } });
+      body.appendChild(i);
+      return i;
+    };
+    let author = '';
+    try { author = localStorage.getItem(AUTHOR_KEY) || ''; } catch (_) {}
+    const note = input('save-note', 'Why? e.g. Replaced after the green channel failed (optional)', '');
+    input('save-author', 'Your name (optional)', author);
+    document.getElementById('save-overlay').classList.remove('hidden');
+    note.focus();
+  } else {
+    document.getElementById('save-overlay').classList.remove('hidden');
+  }
+}
+
+function closeSaveDialog() {
+  document.getElementById('save-overlay').classList.add('hidden');
+}
+
+let _saving = false;
+async function confirmSave() {
+  if (_saving) return;
+  _saving = true;
+  try {
+    const entry = pendingChange();
+    if (entry) {
+      const { undo, changes, ...base } = entry;
+      const by   = (document.getElementById('save-author')?.value || '').trim();
+      const note = (document.getElementById('save-note')?.value || '').trim();
+      try { localStorage.setItem(AUTHOR_KEY, by); } catch (_) {}
+      if (by)   base.by = by;
+      if (note) base.note = note;
+      base.changes = changes;
+      if (undo) base.undo = undo;
+      if (await writeSave(base)) closeSaveDialog();
+    } else if (await writeSave(null)) closeSaveDialog();
+  } finally {
+    _saving = false;
+  }
+}
+
+// ── History window ──
+// Files from before v31.0 store a plain date; it is read as that day, local time.
+function entryTime(e) {
+  const s = String(e.savedAt || '');
+  return new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? s + 'T00:00:00' : s);
+}
+
+function entryDate(e) {
+  const t = entryTime(e);
+  if (isNaN(t)) return 'unknown date';
+  const day = t.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+  return String(e.savedAt).length > 10 ? day + ', ' + t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : day;
+}
+
+function openChangeLog() {
+  const body = document.getElementById('changelog-body');
+  body.innerHTML = '';
+  const tools = document.createElement('div');
+  tools.className = 'history-tools';
+  const search = document.createElement('input');
+  search.className = 'history-input';
+  search.id = 'changelog-search';
+  search.style.flex = '1 1 200px';
+  search.placeholder = 'Search component, field, note, person…';
+  const date = document.createElement('input');
+  date.className = 'history-input';
+  date.id = 'changelog-date';
+  date.type = 'date';
+  const go = document.createElement('button');
+  go.className = 'setup-edit-btn';
+  go.id = 'changelog-date-btn';
+  go.textContent = 'View that day';
+  const message = divText('history-message', '');
+  message.id = 'changelog-message';
+  go.onclick = () => {
+    if (!date.value) { message.textContent = 'Choose a date first.'; return; }
+    const endOfDay = new Date(date.value + 'T23:59:59.999');
+    let index = CHANGE_LOG.length - 1;
+    while (index >= 0 && !(entryTime(CHANGE_LOG[index]) <= endOfDay)) index--;
+    if (index < 0) {
+      message.textContent = CHANGE_LOG.length ? 'The record starts on ' + entryDate(CHANGE_LOG[0]) + '.' : 'Nothing has been recorded yet.';
+      return;
+    }
+    viewPastVersion(index);
+  };
+  tools.append(search, document.createTextNode('System as it was on'), date, go);
+  const list = document.createElement('div');
+  list.id = 'changelog-list';
+  list.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
+  search.oninput = () => renderChangeLog(list, search.value);
+  body.append(tools, message, list);
+  renderChangeLog(list, '');
+  document.getElementById('changelog-overlay').classList.remove('hidden');
+}
+
+function closeChangeLog() {
+  document.getElementById('changelog-overlay').classList.add('hidden');
+}
+
+document.getElementById('changelog-overlay').addEventListener('click', e => {
+  if (e.target.id === 'changelog-overlay') closeChangeLog();
+});
+
+function renderChangeLog(list, query) {
+  const q = query.trim().toLowerCase();
+  list.innerHTML = '';
+  if (!_past && hasUnsavedChanges) {
+    list.appendChild(divText('history-message', 'You have unsaved changes. They are added to the history when you save.'));
+  }
+  let shown = 0;
+  for (let i = CHANGE_LOG.length - 1; i >= 0; i--) {
+    const e = CHANGE_LOG[i];
+    const title = 'Rev ' + e.revision + ' · ' + entryDate(e) + (e.by ? ' · ' + e.by : '');
+    let lines = Array.isArray(e.changes) ? e.changes.map(String) : [];
+    if (q && !(title + ' ' + (e.note || '')).toLowerCase().includes(q)) {
+      lines = lines.filter(t => t.toLowerCase().includes(q));
+      if (!lines.length) continue;
+    }
+    shown++;
+    const box = document.createElement('div');
+    box.className = 'history-entry';
+    const head = document.createElement('div');
+    head.className = 'history-entry-head';
+    head.appendChild(divText('history-entry-title', title));
+    const view = document.createElement('button');
+    view.className = 'setup-edit-btn';
+    view.textContent = 'View';
+    view.title = 'Show the system as it was after this save';
+    view.onclick = () => viewPastVersion(i);
+    head.appendChild(view);
+    box.appendChild(head);
+    if (e.note) box.appendChild(divText('history-entry-note', e.note));
+    box.appendChild(changesList(lines, 6));
+    list.appendChild(box);
+  }
+  if (!shown) list.appendChild(divText('history-message', q ? 'No recorded change matches.' : 'Nothing recorded yet. The history starts with the first save.'));
+}
+
+// ── Viewing an earlier version (read-only) ──
+// The current system, with any unsaved edits, is set aside in _past.live and put
+// back untouched by leavePastVersion().
+function viewPastVersion(index) {
+  let doc;
+  try { doc = docAtEntry(index); } catch (err) {
+    alert('This version cannot be rebuilt: the history in system-data.js is incomplete.');
+    return;
+  }
+  if (!_past && _historyTimer) commitHistory();
+  const live = _past ? _past.live
+    : { nodes: NODES.slice(), setup: SETUP_STEPS, checks: _setupSessionState, collapsed: _setupCollapsedState };
+  _past = { index, doc, live };
+  // Nodes that still exist stay where they are on screen
+  const pos = {};
+  live.nodes.forEach(n => { pos[n.id] = [n.x, n.y]; });
+  doc.nodes.forEach(n => { if (pos[n.id]) { n.x = pos[n.id][0]; n.y = pos[n.id][1]; } });
+  _setupSessionState = {};
+  _setupCollapsedState = {};
+  showSystem(doc.nodes, doc.setup);
+  closeChangeLog();
+}
+
+function stepPastVersion(step) {
+  if (_past && CHANGE_LOG[_past.index + step]) viewPastVersion(_past.index + step);
+}
+
+function leavePastVersion() {
+  if (!_past) return;
+  const live = _past.live;
+  _past = null;
+  _setupSessionState = live.checks;
+  _setupCollapsedState = live.collapsed;
+  showSystem(live.nodes, live.setup);
+}
+
+// Put these nodes and steps on screen, keeping the same component open if it exists
+function showSystem(nodes, setup) {
+  const keep = nodes.some(n => n.id === activeNode) ? activeNode : null;
+  closePanel();
+  closeAllNodes();
+  if (_simulation) _simulation.stop();
+  NODES.length = 0;
+  nodes.forEach(n => NODES.push(n));
+  SETUP_STEPS = setup;
+  updatePastBanner();
+  updateHeader();
+  updateHistoryButtons();
+  buildNetwork();
+  if (keep) openPanel(keep);
+}
+
+function updatePastBanner() {
+  document.body.classList.toggle('viewing-past', !!_past);
+  document.getElementById('history-banner').classList.toggle('hidden', !_past);
+  document.querySelector('header .save-btn').disabled = !!_past;
+  document.getElementById('export-btn').disabled = !!_past;
+  document.getElementById('open-data-btn').disabled = !!_past;
+  if (!_past) return;
+  const e = CHANGE_LOG[_past.index];
+  const next = CHANGE_LOG[_past.index + 1];
+  document.getElementById('history-banner-text').textContent = 'Read-only: the system as saved in rev ' + e.revision +
+    ' on ' + entryDate(e) + (next ? ', until ' + entryDate(next) : ' (latest saved version)');
+  document.getElementById('history-older-btn').disabled = _past.index === 0;
+  document.getElementById('history-newer-btn').disabled = !next;
+}
+
+function makePanelReadOnly(body) {
+  body.querySelectorAll('textarea').forEach(t => { t.readOnly = true; });
+  body.querySelectorAll('input').forEach(i => { i.disabled = true; });
+  body.querySelectorAll('[contenteditable]').forEach(c => { c.contentEditable = 'false'; });
+}
+
+// ── OPEN A DATA FILE (another system, or a file sent by another lab) ─────────
+function chooseDataFile() {
+  if (_past) return;
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.id = 'data-file-input';
+  inp.accept = '.js,.txt,.json';
+  inp.style.display = 'none';
+  inp.onchange = async () => {
+    const file = inp.files[0];
+    inp.remove();
+    if (file) openDataText(await file.text(), file.name);
+  };
+  inp.addEventListener('cancel', () => inp.remove());
+  document.body.appendChild(inp);
+  inp.click();
+}
+
+// Reads the data out of the text of a system-data.js. The file is parsed as JSON
+// and never run as a script, so a received file cannot execute code.
+function parseDataText(text) {
+  const from = text.indexOf('{', Math.max(0, text.indexOf('window.SYSTEM_DATA')));
+  const d = JSON.parse(text.slice(from, text.lastIndexOf('}') + 1));
+  if (!Array.isArray(d.nodes) || !d.nodes.every(n => n && typeof n.id === 'string' && typeof n.label === 'string')) {
+    throw new Error('no components in it');
+  }
+  return d;
+}
+
+function openDataText(text, fileName) {
+  let d;
+  try { d = parseDataText(text); } catch (err) {
+    alert(/<html/i.test(text)
+      ? fileName + ' is a web page. If it is a standalone map, open it directly in the browser.'
+      : fileName + ' is not a System Map data file.');
+    return;
+  }
+  if (hasUnsavedChanges && !confirm('Open ' + fileName + '? The unsaved changes in the current map will be lost.')) return;
+  d = migrateSystemData(d);
+  d.nodes.forEach(n => { if (!/^#[0-9a-f]{6}$/i.test(n.color)) n.color = '#bcbcbc'; });
+
+  clearTimeout(_historyTimer);
+  _historyTimer = null;
+  _loadedData = d;
+  DATA_REVISION = d.revision || 0;
+  GITHUB_REPO   = d.githubRepo || '';
+  SYSTEM_NAME   = d.systemName || '';
+  CHANGE_LOG    = d.history;
+  _openedFile   = fileName;
+  _dataFileHandle = null;   // never save over the previous system's file
+  hasUnsavedChanges = false;
+  _setupSessionState = {};
+  _setupCollapsedState = {};
+  _issuesCache = null;
+  updateIssuesBadge();
+  document.getElementById('issues-status').textContent = '';
+  document.getElementById('issues-body').innerHTML = '';
+  scale = 1; panX = 0; panY = 0;
+  activeNode = null;
+  showSystem(d.nodes.map(n => serialiseNode(n, true)), Array.isArray(d.setup) ? d.setup : []);
+  migrateCableRefs();
+  initHistory();
+  initChangeLog();
+  fetchIssuesSilent();
+}
+
+
 // ── HEADER: system name + versions ───────────────────────────────────────────
 function updateHeader() {
   const t = document.getElementById('header-title');
-  if (t) t.textContent = SYSTEM_NAME || 'New system';
+  if (t) t.textContent = (_past ? _past.doc.systemName : SYSTEM_NAME) || 'New system';
   const v = document.getElementById('header-version');
-  if (v) v.textContent = VERSION + ' · data rev ' + DATA_REVISION;
+  if (v) v.textContent = VERSION + ' · data rev ' + DATA_REVISION + (_openedFile ? ' · opened from ' + _openedFile : '');
   document.title = (SYSTEM_NAME || 'New system') + ' - System Map';
 }
 
 function renameSystem() {
+  if (_past) return;
   const val = prompt('Name of this system (shown in the header and used to match its GitHub issues):', SYSTEM_NAME);
   if (val === null) return;
   SYSTEM_NAME = val.trim();
@@ -3330,7 +3942,11 @@ function openPanel(nodeId) {
       const openBtn = document.createElement('button');
       openBtn.className = 'file-item-open';
       openBtn.textContent = '↗ Open';
-      openBtn.addEventListener('click', () => window.open(f.url, '_blank'));
+      openBtn.addEventListener('click', () => {
+        // The file may come from someone else: never run a link as code
+        if (/^\s*(javascript|data|vbscript):/i.test(f.url)) { alert('This link was not opened because it contains code:\n' + f.url.slice(0, 200)); return; }
+        window.open(f.url, '_blank');
+      });
 
       const delBtn = document.createElement('button');
       delBtn.className = 'file-item-del';
@@ -3417,6 +4033,7 @@ function openPanel(nodeId) {
   delRow.appendChild(delBtn);
   body.appendChild(delRow);
 
+  if (_past) makePanelReadOnly(body);
   document.getElementById('panel').classList.add('open');
   setPathHighlight(nodeId);
 }
@@ -3529,6 +4146,7 @@ function doExport(type) {
   if (type === 'map' || type === 'both') exportMap();
   if (type === 'issues' || type === 'both') exportIssues();
   if (type === 'standalone') downloadStandalone();
+  if (type === 'data') downloadDataCopy();
 }
 
 function exportMap() {
@@ -4246,6 +4864,7 @@ async function fetchIssuesSilent() {
   if (!repo) return;
   try {
     const { items } = await githubFetchAllIssues(repo);
+    if (repo !== getRepo()) return;   // another system was opened meanwhile
     _issuesCache = items.map(mapGithubIssue).filter(issueInThisSystem);
     updateIssuesBadge();
     refreshPanelIssues();
@@ -5214,7 +5833,7 @@ function duplicateNode(nodeId) {
 }
 
 // ── STARTUP MIGRATION: convert any cable.to label refs to node IDs ─────────
-(function migrateCableRefs() {
+function migrateCableRefs() {
   NODES.forEach(n => {
     (n.cables || []).forEach(c => {
       if (!c.to) return;
@@ -5228,7 +5847,8 @@ function duplicateNode(nodeId) {
       if (match) c.to = match.id;
     });
   });
-})();
+}
+migrateCableRefs();
 
 // ── INIT ───────────────────────────────────────────────────────────────────
 
@@ -5238,6 +5858,7 @@ document.getElementById('issues-repo').value = getRepo();
 document.getElementById('issues-system').value = SYSTEM_NAME;
 buildNetwork();
 initHistory();
+initChangeLog();
 fetchIssuesSilent();
 
 
